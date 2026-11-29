@@ -18,21 +18,21 @@ jobs:
           import base64, json, os, urllib.request, urllib.error, uuid, datetime, sys
           data=json.loads(base64.b64decode(os.environ['PILOT_DATA']))
           key=os.environ.get('GEMINIAPIKEY','')
-          out={'model':'models/gemini-2.5-flash-lite','started':datetime.datetime.now(datetime.timezone.utc).isoformat(),'max_attempts':5,'results':[]}
+          out={'model':'models/gemini-3.5-flash-lite','started':datetime.datetime.now(datetime.timezone.utc).isoformat(),'max_attempts':5,'results':[]}
           def save():
               with open('provider-results.json','w') as f: json.dump(out,f,indent=2)
           save()
           if not key:
               out['error']='GEMINIAPIKEY secret missing'; save(); sys.exit(1)
           # Conservative bound using 10 dollars per million input and output units.
-          bound=sum((len(x['prompt'].encode('utf-8'))+128)*10/1000000 for x in data)
+          bound=sum((len(x['prompt'].encode('utf-8'))+512)*10/1000000 for x in data)
           out['conservative_cost_bound_usd']=bound
           if len(data)>5 or bound>=1:
               out['error']='budget guard'; save(); sys.exit(1)
           for case in data:
               request_id=str(uuid.uuid4())
-              body={'contents':[{'role':'user','parts':[{'text':case['prompt']}]}], 'generationConfig':{'temperature':0,'maxOutputTokens':128,'thinkingConfig':{'thinkingBudget':0}}}
-              req=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent',data=json.dumps(body).encode(),headers={'Content-Type':'application/json','x-goog-api-key':key},method='POST')
+              body={'contents':[{'role':'user','parts':[{'text':case['prompt']}]}], 'generationConfig':{'temperature':0,'maxOutputTokens':512}}
+              req=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',data=json.dumps(body).encode(),headers={'Content-Type':'application/json','x-goog-api-key':key},method='POST')
               item={'case':case['case'],'request_id':request_id,'prompt':case['prompt'],'expected_new':case['new'],'retired_old':case['old']}
               out['results'].append(item); item['status']='attempted'; save()
               try:
