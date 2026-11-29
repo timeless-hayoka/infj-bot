@@ -1,7 +1,6 @@
 name: Semantic correction provider pilot
 on:
-  push:
-    branches: [research/semantic-correction-provider-pilot]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
