@@ -50,8 +50,8 @@ jobs:
               print("REMAINING_RUFF_FINDINGS", len(findings))
               print("REMAINING_RUFF_BY_RULE", dict(counts.most_common()))
               Path("ruff-summary.txt").write_text(
-                  f"remaining={len(findings)}\\n"
-                  + "".join(f"{code}={count}\\n" for code, count in counts.most_common())
+                  f"remaining={len(findings)}\n"
+                  + "".join(f"{code}={count}\n" for code, count in counts.most_common())
               )
           PY
       - uses: actions/upload-artifact@v4
