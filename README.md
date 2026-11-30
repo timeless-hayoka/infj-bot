@@ -13,7 +13,7 @@ colorFrom: red
 colorTo: blue
 sdk: static
 pinned: true
-license: other
+license: apache-2.0
 short_description: Homeostatic cognitive architecture for AI companions
 ---
 
@@ -62,7 +62,7 @@ That structure works well for benchmark writeups, disclosure posts, conference d
   <img src="docs/assets/drift-banner.jpg" alt="DRIFT wordmark" width="520" />
 </p>
 
-[![License](https://img.shields.io/badge/License-Proprietary-red.svg)](file:///home/crexs/drift/LICENSE)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
 [![CI](https://github.com/timeless-hayoka/drift/actions/workflows/ci.yml/badge.svg)](https://github.com/timeless-hayoka/drift/actions/workflows/ci.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20350249.svg)](https://doi.org/10.5281/zenodo.20350249)
@@ -71,7 +71,7 @@ That structure works well for benchmark writeups, disclosure posts, conference d
 
 **DRIFT** (Distributed Response & Integrated Functional Thought) solves a critical problem that baseline language models fail to address: user churn due to shallow, amnesic interactions.
 
-We have built a proprietary layer that wraps around enterprise language models to transform stateless APIs into persistent cognitive organisms.
+We have built a cognitive middleware layer that wraps around enterprise language models to transform stateless APIs into persistent cognitive organisms.
 
 Investors don't fund architectures—they fund leverage. Here is the leverage DRIFT brings to AI applications:
 
@@ -320,4 +320,4 @@ Removing DMU re-ranking (D) is the most measurable signal — the 221-character 
 
 ## License
 
-Apache 2.0 — see [`LICENSE`](LICENSE).
+Copyright 2026 Julien James. Licensed under Apache 2.0 — see [`LICENSE`](LICENSE).
