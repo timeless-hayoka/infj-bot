@@ -63,6 +63,8 @@ class MemoryManager:
             name="infj_unified_memory_v2", embedding_function=self.embedding_function
         )
 
+        self._recover_pending()
+
     @property
     def collection(self):
         """Returns the underlying ChromaDB collection."""
@@ -89,6 +91,7 @@ class MemoryManager:
                     repetitions INTEGER DEFAULT 0
                 )
             """)
+            conn.execute("CREATE TABLE IF NOT EXISTS pending_vectors (id TEXT PRIMARY KEY, payload TEXT)")
             conn.commit()
 
     def remember_sync(
@@ -97,6 +100,17 @@ class MemoryManager:
         unified_id = str(uuid.uuid4())
         salience = float(metadata.get("importance", metadata.get("salience", 0.5)))
 
+        kwargs = {
+            "documents": [event.content],
+            "metadatas": [{"unified_id": unified_id, "type": event.type}],
+            "ids": [unified_id],
+        }
+        for k, v in metadata.items():
+            if isinstance(v, (str, int, float, bool)):
+                kwargs["metadatas"][0][k] = v
+
+        if vector is not None:
+            kwargs["embeddings"] = [list(map(float, vector))]
         with sqlite3.connect(self.db_path) as conn:
             conn.execute(
                 "INSERT INTO episodic (unified_id, event_type, content, timestamp, metadata, salience) VALUES (?, ?, ?, ?, ?, ?)",
@@ -109,20 +123,26 @@ class MemoryManager:
                     salience,
                 ),
             )
-
-        kwargs = {
-            "documents": [event.content],
-            "metadatas": [{"unified_id": unified_id, "type": event.type}],
-            "ids": [unified_id],
-        }
-        for k, v in metadata.items():
-            if isinstance(v, (str, int, float, bool)):
-                kwargs["metadatas"][0][k] = v
-
-        if vector is not None:
-            kwargs["embeddings"] = [vector]
-        self._collection.add(**kwargs)
+            conn.execute(
+                "INSERT INTO pending_vectors VALUES (?, ?)",
+                (unified_id, json.dumps(kwargs)),
+            )
+        self._recover_pending()
         return unified_id
+
+    def _recover_pending(self):
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            for uid, payload in conn.execute(
+                "SELECT id, payload FROM pending_vectors"
+            ).fetchall():
+                row = conn.execute(
+                    "SELECT 1 FROM episodic WHERE unified_id = ?", (uid,)
+                ).fetchone()
+                if row and not self._collection.get(ids=[uid], include=[])["ids"]:
+                    kwargs = json.loads(payload)
+                    self._collection.add(**kwargs)
+                conn.execute("DELETE FROM pending_vectors WHERE id = ?", (uid,))
 
     async def remember(
         self, event: Event, metadata: dict, vector: Any | None = None
