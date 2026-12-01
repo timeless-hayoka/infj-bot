@@ -73,3 +73,7 @@ drift = "drift.interfaces.cli:main"
 
 [tool.ruff.lint]
 ignore = ["E402", "E702", "E731", "F841", "F401", "F811", "E701", "F821", "E722", "E741"]
+
+[tool.ruff.lint.pep8-naming]
+# The checkout directory is named infj-bot, while setuptools installs it as drift.
+extend-ignore-names = ["infj-bot"]

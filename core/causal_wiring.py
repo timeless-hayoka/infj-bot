@@ -1,5 +1,5 @@
 import contextvars
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 # ContextVar for active state override during a request lifecycle
 state_override_var: contextvars.ContextVar[dict[str, Any] | None] = (

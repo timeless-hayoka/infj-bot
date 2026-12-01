@@ -20,7 +20,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, List, Optional
 
 # ── Lazy imports for drift subsystems ─────────────────────────────────────────
 # We import lazily so a missing dependency doesn't crash the whole check suite.

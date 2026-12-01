@@ -102,7 +102,7 @@ def test_ambiguous_truth_stress(test_env):
 
     for msg in messy_inputs:
         # Build prompt using the orchestrator (Dual-channel confidence tone guides will be added here)
-        prompt, emotion, dissonance = build_chat_prompt(
+        prompt, emotion, _dissonance = build_chat_prompt(
             message=msg, state=state, memory=memory, tools_enabled=False
         )
 

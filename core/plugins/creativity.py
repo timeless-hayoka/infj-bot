@@ -15,14 +15,20 @@ class CreativeEngine:
     """Generates original creative content."""
 
     STORY_TEMPLATES: ClassVar[list[str]] = [
-        "Once, in a {place} where {condition}, there lived a {character} who {desire}. "
-        "Every day, they {routine}. But one {event}, everything changed. "
-        "They discovered that {discovery}. In the end, they learned that {lesson}.",
-        "There is a {place} that only appears when {condition}. "
-        "A {character} found it once, and since then, {consequence}. "
-        "They say if you {action}, you will understand why {mystery}.",
-        "The {character} had a habit of {routine}. It wasn't until {event} that they realized "
-        "{discovery}. Now, whenever they {action}, they remember: {lesson}.",
+        (
+            "Once, in a {place} where {condition}, there lived a {character} who {desire}. "
+            "Every day, they {routine}. But one {event}, everything changed. "
+            "They discovered that {discovery}. In the end, they learned that {lesson}."
+        ),
+        (
+            "There is a {place} that only appears when {condition}. "
+            "A {character} found it once, and since then, {consequence}. "
+            "They say if you {action}, you will understand why {mystery}."
+        ),
+        (
+            "The {character} had a habit of {routine}. It wasn't until {event} that they realized "
+            "{discovery}. Now, whenever they {action}, they remember: {lesson}."
+        ),
     ]
 
     METAPHOR_TEMPLATES: ClassVar[list[str]] = [
@@ -32,12 +38,18 @@ class CreativeEngine:
     ]
 
     WHAT_IF_TEMPLATES: ClassVar[list[str]] = [
-        "What if {concept} was not {assumption}, but {alternative}? "
-        "Then {consequence}. And perhaps {deeper_consequence}.",
-        "Imagine a world where {condition}. In such a world, {character} would {action}. "
-        "The most surprising thing would be {surprise}.",
-        "What if the opposite of {concept} is not {obvious_opposite}, but {subtle_opposite}? "
-        "This changes everything about how we understand {domain}.",
+        (
+            "What if {concept} was not {assumption}, but {alternative}? "
+            "Then {consequence}. And perhaps {deeper_consequence}."
+        ),
+        (
+            "Imagine a world where {condition}. In such a world, {character} would {action}. "
+            "The most surprising thing would be {surprise}."
+        ),
+        (
+            "What if the opposite of {concept} is not {obvious_opposite}, but {subtle_opposite}? "
+            "This changes everything about how we understand {domain}."
+        ),
     ]
 
     CONCEPT_POOL: ClassVar[list[str]] = [

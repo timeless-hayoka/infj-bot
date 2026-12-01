@@ -58,7 +58,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
 from drift.core.config import DATA_DIR
 

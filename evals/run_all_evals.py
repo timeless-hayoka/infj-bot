@@ -21,6 +21,7 @@ def run_eval(script: str, name: str) -> dict:
     try:
         result = subprocess.run(
             [sys.executable, str(EVAL_DIR / script)],
+            check=False,
             capture_output=True,
             text=True,
             timeout=120,
@@ -59,6 +60,7 @@ def main():
     try:
         stress = subprocess.run(
             [sys.executable, "-m", "pytest", "tests/test_stress.py", "-q", "--tb=no"],
+            check=False,
             capture_output=True,
             text=True,
             timeout=60,

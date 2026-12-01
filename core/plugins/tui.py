@@ -6,7 +6,7 @@ Run with: python tui.py
 import queue
 import sys
 import threading
-from typing import Any, List
+from typing import Any
 
 from rich.align import Align
 from rich.console import Console

@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, master, maintenance/ruff-runtime-safety]
   pull_request:
-    branches: [main, master]
+    branches: [main, master, maintenance/ruff-runtime-safety]
   workflow_dispatch:
 
 jobs:

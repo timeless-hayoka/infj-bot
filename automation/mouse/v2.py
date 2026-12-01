@@ -45,7 +45,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, List, Optional
 from urllib import error, request
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -71,6 +71,7 @@ def _is_removable_media(path: Path) -> bool:
         # Try to find mount point and check if it's a tmpfs or removable block
         mount = subprocess.run(
             ["findmnt", "-n", "-o", "FSTYPE", "--target", str(path)],
+            check=False,
             capture_output=True,
             text=True,
         )
@@ -142,7 +143,7 @@ def _run_shell(
     """Run a shell command safely. Returns (rc, stdout, stderr)."""
     try:
         result = subprocess.run(
-            cmd, capture_output=True, text=True, cwd=cwd, timeout=timeout
+            cmd, check=False, capture_output=True, text=True, cwd=cwd, timeout=timeout
         )
         return result.returncode, result.stdout, result.stderr
     except FileNotFoundError:
@@ -833,7 +834,7 @@ Response:""".strip()
         )
         print(f"  Models:    {', '.join(models[:5]) or 'None detected'}")
         print(
-            f"  Memories:  {len(self.memory.items)} entries across {len(set(m.project for m in self.memory.items))} project(s)"
+            f"  Memories:  {len(self.memory.items)} entries across {len({m.project for m in self.memory.items})} project(s)"
         )
         print()
 
@@ -970,6 +971,7 @@ content
 
                     result = subprocess.run(
                         [sys.executable, str(selfcheck_path), "--format", "json"],
+                        check=False,
                         capture_output=True,
                         text=True,
                         timeout=30,

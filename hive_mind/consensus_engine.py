@@ -3,7 +3,7 @@
 import uuid
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Dict, Optional
+from typing import Optional
 
 from drift.hive_mind.protocol.dcp import DCPMessage, NodeRole, Resolution
 

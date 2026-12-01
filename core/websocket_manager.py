@@ -2,8 +2,6 @@
 WebSocket manager for real-time broadcasting.
 """
 
-from typing import List
-
 from fastapi import WebSocket
 
 

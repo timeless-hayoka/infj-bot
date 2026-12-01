@@ -5,7 +5,6 @@ DRIFT Cognitive Architecture | Dynamic Identity Regulator (V2.2 Tuned)
 
 import math
 from dataclasses import dataclass
-from typing import Dict
 
 # DIMS defines the dimensions used for anchor distance calculations in PEDI.
 # Note: Real Svalbard ledger blocks also store 'shadow_depth' at the root of 'emotional_state'

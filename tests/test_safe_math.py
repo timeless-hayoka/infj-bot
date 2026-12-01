@@ -48,7 +48,7 @@ def _isolated_compute(expr: str) -> dict:
     )
     try:
         r = subprocess.run(
-            [sys.executable, "-c", script], capture_output=True, timeout=5
+            [sys.executable, "-c", script], check=False, capture_output=True, timeout=5
         )
     except subprocess.TimeoutExpired:
         return {"ok": False, "reason": "timeout"}

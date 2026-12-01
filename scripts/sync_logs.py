@@ -47,7 +47,7 @@ def rsync_pull(
     dst.mkdir(parents=True, exist_ok=True)
     cmd = ["rsync", "-avz", "--progress"] + _ssh_opts(key) + [src, str(dst) + "/"]
     print(" ".join(cmd))
-    result = subprocess.run(cmd)
+    result = subprocess.run(cmd, check=False)
     return result.returncode == 0
 
 
@@ -59,7 +59,7 @@ def scp_pull(
     dst.mkdir(parents=True, exist_ok=True)
     cmd = ["scp"] + _ssh_opts(key) + [src, str(dst) + "/"]
     print(" ".join(cmd))
-    result = subprocess.run(cmd)
+    result = subprocess.run(cmd, check=False)
     return result.returncode == 0
 
 
@@ -73,7 +73,12 @@ def pull_once(
 ) -> bool:
     if not force_scp:
         # Prefer rsync if available
-        if subprocess.run(["which", "rsync"], capture_output=True).returncode == 0:
+        if (
+            subprocess.run(
+                ["which", "rsync"], check=False, capture_output=True
+            ).returncode
+            == 0
+        ):
             return rsync_pull(host, user, remote_dir, local_dir, key)
     return scp_pull(host, user, remote_dir, local_dir, key)
 

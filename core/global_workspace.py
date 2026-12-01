@@ -24,7 +24,7 @@ import sys
 import threading
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Optional
 
 from drift.core.config import DATA_DIR
 
@@ -178,7 +178,9 @@ class GlobalWorkspace:
         Pass the active state, the user input, and your LLM generation function.
         """
         # 1. PEDI Fly-By-Wire Regulation (Fix state BEFORE thinking)
-        regulated_state, correction, status = self.pedi.evaluate_cycle(raw_active_state)
+        regulated_state, _correction, status = self.pedi.evaluate_cycle(
+            raw_active_state
+        )
 
         # 2. Act using aligned state
         # (Your CLI calls its actual LLM here, passing the regulated state as context)

@@ -54,7 +54,7 @@ def reprocess():
 
     # Calculate dii details
     dii_values = [t.get("dii", 0.0) for t in test_turns]
-    unique_dii = set(round(v, 4) for v in dii_values)
+    unique_dii = {round(v, 4) for v in dii_values}
     dii_verdict = (
         "STUCK at 0.5 — tracker not initialized"
         if unique_dii == {0.5}

@@ -20,7 +20,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Optional
 
 from drift.core.config import CONSISTENCY_EVAL_DB as EVAL_DB
 
@@ -202,7 +202,7 @@ class ConsistencyEvaluator:
         from drift.core.plugins.values import ValueSystem
 
         vs = ValueSystem()
-        stated_values = set(v["name"].lower() for v in vs.get_top_values())
+        stated_values = {v["name"].lower() for v in vs.get_top_values()}
         if not stated_values:
             return 1.0
 

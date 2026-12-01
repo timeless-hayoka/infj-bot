@@ -1,7 +1,6 @@
 """Context Optimizer — Regulates token homeostasis to prevent API cost overflow."""
 
 import math
-from typing import Dict, List
 
 
 class TokenHomeostasis:

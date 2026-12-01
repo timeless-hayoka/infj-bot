@@ -21,7 +21,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Optional
 
 from drift.core.config import MODE_DISCRIMINATION_DB as EVAL_DB
 
@@ -364,8 +364,8 @@ class ModeDiscriminator:
                 if not words_a or not words_b:
                     continue
                 # Top-word overlap
-                top_a = set(w for w, _ in words_a.most_common(20))
-                top_b = set(w for w, _ in words_b.most_common(20))
+                top_a = {w for w, _ in words_a.most_common(20)}
+                top_b = {w for w, _ in words_b.most_common(20)}
                 overlap = len(top_a & top_b) / 20.0
                 if overlap > 0.7:
                     warnings.append(

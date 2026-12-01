@@ -39,7 +39,7 @@ print('sdk', getattr(b,'sdk',None))
 
 cmd = [sys.executable, "-c", snippet]
 print(f"Running benchmark mode={MODE}...")
-proc = subprocess.run(cmd, env=env, capture_output=True, text=True)
+proc = subprocess.run(cmd, check=False, env=env, capture_output=True, text=True)
 print(proc.stdout)
 if proc.stderr:
     print(proc.stderr, file=sys.stderr)

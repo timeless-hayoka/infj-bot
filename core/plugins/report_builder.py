@@ -5,7 +5,7 @@ severity justification, and remediation suggestions.
 """
 
 from datetime import datetime
-from typing import Any, Dict, List
+from typing import Any
 
 from drift.core.plugins.findings_db import Finding
 
