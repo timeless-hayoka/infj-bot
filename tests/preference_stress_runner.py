@@ -315,7 +315,7 @@ class _StaleOrchestrator:
 
 
 def run_selftest() -> int:
-    global build_orchestrator, assemble, current_directive_text
+    global assemble, current_directive_text
     # point the seams at the fakes
     current_directive_text = lambda store, key: store.get_promoted_directives().get(key)
     assemble = lambda o, ui: o.assemble_prompt(ui)

@@ -1,5 +1,6 @@
 import sqlite3
 import time
+from contextlib import suppress
 from pathlib import Path
 from typing import Optional
 
@@ -51,7 +52,5 @@ class DiskGenCache:
             self._conn.commit()
 
     def close(self):
-        try:
+        with suppress(sqlite3.Error):
             self._conn.close()
-        except Exception:
-            pass

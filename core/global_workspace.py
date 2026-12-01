@@ -153,10 +153,11 @@ class GlobalWorkspace:
 
         # Criteria 2: Semantic Density Override
         # If resonance is absolute fire, ignore length constraints.
-        if resonance < 0.95:
-            if len(user_input.split()) < 5 or len(sys_response.split()) < 10:
-                print("[LANTERN-4] Rejected: Exchange lacks semantic depth.")
-                return False, False
+        if resonance < 0.95 and (
+            len(user_input.split()) < 5 or len(sys_response.split()) < 10
+        ):
+            print("[LANTERN-4] Rejected: Exchange lacks semantic depth.")
+            return False, False
 
         # Criteria 3: Shadow Quarantine Protocol
         # Accept messy breakthroughs, but flag them so PEDI doesn't anchor to them blindly.

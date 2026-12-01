@@ -342,7 +342,7 @@ class HomeostaticRegulator:
     def compute_allostatic_load(self) -> float:
         """Total cumulative cost of maintaining needs away from setpoint."""
         load = 0.0
-        for name, need in self.needs.items():
+        for need in self.needs.values():
             deviation = abs(need.current - need.setpoint)
             if deviation > 0.2:
                 load += deviation * need.deficit_hours

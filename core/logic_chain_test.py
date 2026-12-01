@@ -140,7 +140,7 @@ class TestChainNavigator:
     def test_should_avoid_allows_new_approach(self):
         nav = ChainNavigator()
         nav.record_step("how to fix auth?", "check the JWT expiry", "valid", "failure")
-        avoid, reason = nav.should_avoid("how to fix auth?", "inspect database logs")
+        avoid, _reason = nav.should_avoid("how to fix auth?", "inspect database logs")
         assert not avoid
 
     def test_mark_resolved(self):

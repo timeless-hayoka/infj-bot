@@ -274,11 +274,7 @@ class ConsistencyEvaluator:
         resp_pos = any(w in response_text for w in positive_indicators)
         resp_neg = any(w in response_text for w in negative_indicators)
 
-        if mem_pos and resp_neg:
-            return True
-        if mem_neg and resp_pos:
-            return True
-        return False
+        return (mem_pos and resp_neg) or (mem_neg and resp_pos)
 
     # ── Dimension 4: Mode Integrity ──
 

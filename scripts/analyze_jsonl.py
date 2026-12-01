@@ -77,8 +77,9 @@ def summary(paths: list[Path], since: str | None = None) -> None:
                 timestamps.append(ts)
         # Corrupt estimate: raw line count minus valid decoded lines
         try:
-            raw_lines = sum(1 for _ in open(p, "r", encoding="utf-8", errors="replace"))
-        except Exception:
+            with open(p, "r", encoding="utf-8", errors="replace") as log_file:
+                raw_lines = sum(1 for _ in log_file)
+        except OSError:
             raw_lines = 0
         file_corrupt = max(0, raw_lines - file_total)
         corrupt += file_corrupt

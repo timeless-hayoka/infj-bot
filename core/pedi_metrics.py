@@ -106,9 +106,9 @@ class PEDIEngine:
             self.perceived_state = raw_active_state.copy()
 
         if not ar.valid:
-            for k in raw_active_state:
+            for k, value in raw_active_state.items():
                 if k not in self.perceived_state:
-                    self.perceived_state[k] = raw_active_state[k]
+                    self.perceived_state[k] = value
             return self.perceived_state.copy(), 0.0, f"HOLD_{ar.reason.upper()}"
 
         anchor = ar.anchor
@@ -120,9 +120,9 @@ class PEDIEngine:
                 self.perceived_state.get(k, 0.5) * (1 - perception_weight)
             ) + (raw_active_state.get(k, 0.5) * perception_weight)
 
-        for k in raw_active_state:
+        for k, value in raw_active_state.items():
             if k not in DIMS:
-                self.perceived_state[k] = raw_active_state[k]
+                self.perceived_state[k] = value
 
         instant_drift = self.calculate_distance(self.perceived_state, anchor)
 
