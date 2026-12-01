@@ -35,6 +35,7 @@ def main() -> int:
             "DRIFT_OS_ROOT": str(state),
             "INFJ_DATA_DIR": str(state),
             "DRIFT_USE_LOCAL_EMBEDDINGS": "1",
+            "DRIFT_VALIDATION_OFFLINE": "1",
             "STRONG_CONTINUOUS_MODE": "false",
             "HF_HUB_OFFLINE": "1",
             "TRANSFORMERS_OFFLINE": "1",
