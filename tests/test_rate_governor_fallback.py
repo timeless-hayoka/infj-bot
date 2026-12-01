@@ -53,7 +53,7 @@ class TestRateGovernorFallback(unittest.TestCase):
         # Verify it called self._generate for the primary model fallback with correct prompt
         fallback_called = False
         for call in brain._generate.call_args_list:
-            _args, kwargs = call
+            args = call.args
             # args[0] is model_name, args[1] is system_instruction, args[2] is prompt
             if args[0] == brain.primary_model_name and "User:\nHello bot" in args[2]:
                 fallback_called = True
@@ -91,7 +91,7 @@ class TestRateGovernorFallback(unittest.TestCase):
             # Verify it called self._generate for the primary model fallback with correct prompt
             fallback_called = False
             for call in brain._generate.call_args_list:
-                _args, kwargs = call
+                args = call.args
                 if (
                     args[0] == brain.primary_model_name
                     and "User:\nHello bot legacy" in args[2]
