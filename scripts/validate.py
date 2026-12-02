@@ -17,7 +17,7 @@ import time
 import urllib.error
 import urllib.request
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Optional
 
 BASE_URL = "http://127.0.0.1:8765"
 

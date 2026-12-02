@@ -45,7 +45,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
 # Ensure project root is importable
 PROJECT_ROOT = Path(__file__).resolve().parent.parent

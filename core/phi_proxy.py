@@ -20,7 +20,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Optional
 
 from drift.core.config import DATA_DIR
 
@@ -186,7 +186,7 @@ class PhiProxy:
             content_integration = 5.0
         else:
             # Measure diversity: unique sources, content length variance, and entropy proxy
-            sources = set(w.get("source", "unknown") for w in workspace)
+            sources = {w.get("source", "unknown") for w in workspace}
             source_diversity = len(sources) / max(1, len(workspace))
 
             # Entropy proxy: character frequency distribution richness
@@ -625,7 +625,7 @@ class PhiProxy:
         if not workspace:
             goal_coherence = 0.2
         else:
-            sources = set(w.get("source", "unknown") for w in workspace)
+            sources = {w.get("source", "unknown") for w in workspace}
             goal_coherence = len(sources) / max(1, len(workspace))
         emotional_resonance = 0.3
         if hasattr(context, "being") and hasattr(context.being, "state"):

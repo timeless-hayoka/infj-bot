@@ -17,7 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 from drift.core.config import DATA_DIR
 
@@ -109,12 +109,9 @@ class CognitivePlugin:
             return False
         if iteration % self.cycle_frequency != 0:
             return False
-        if self.cycle_condition:
-            if self.cycle_condition.startswith("random("):
-                prob = float(
-                    self.cycle_condition.replace("random(", "").replace(")", "")
-                )
-                return random.random() < prob
+        if self.cycle_condition and self.cycle_condition.startswith("random("):
+            prob = float(self.cycle_condition.replace("random(", "").replace(")", ""))
+            return random.random() < prob
         return True
 
     def run_cycle(self, context: CycleContext):

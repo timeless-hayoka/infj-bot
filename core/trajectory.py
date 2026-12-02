@@ -40,7 +40,7 @@ import time
 from collections.abc import Iterable
 from datetime import UTC, datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 try:
     import fcntl  # Linux/macOS

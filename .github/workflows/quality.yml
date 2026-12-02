@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, master, maintenance/ruff-runtime-safety]
   pull_request:
-    branches: [main, master]
+    branches: [main, master, maintenance/ruff-runtime-safety]
   workflow_dispatch:
 
 jobs:
@@ -165,6 +165,7 @@ jobs:
         run: ruff check . --exclude venv --exclude .venv --exclude chroma_db --ignore E701,E402
 
       - name: Ruff format check
+        if: ${{ !cancelled() }}
         run: ruff format --check . --exclude venv --exclude .venv --exclude chroma_db
 
       - name: Bandit security scan

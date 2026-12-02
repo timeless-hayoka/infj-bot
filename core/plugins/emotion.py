@@ -1,6 +1,5 @@
 """Emotion detection using a local transformer model with lexicon fallback."""
 
-from typing import Dict
 
 # ---------------------------------------------------------------------------
 # Lexicon fallback (offline, zero-dependency)

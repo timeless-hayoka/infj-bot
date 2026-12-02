@@ -381,7 +381,7 @@ def self_check():
 
     for test in tests:
         task = test["task"]
-        mutated, event, message = execute_mutation(
+        mutated, _event, message = execute_mutation(
             task=task,
             shadow_influence=test["shadow_influence"],
             current_mode=test["mode"],

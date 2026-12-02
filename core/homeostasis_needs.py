@@ -1,4 +1,4 @@
-from typing import Any, Dict
+from typing import Any
 
 # Need definitions with setpoints and critical thresholds
 NEED_DEFINITIONS: dict[str, dict[str, Any]] = {

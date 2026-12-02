@@ -9,7 +9,7 @@ import random
 import sqlite3
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Optional
 
 from drift.core.config import DATA_DIR
 
@@ -305,7 +305,7 @@ class AspirationalSelf:
 
     def generate_manifesto(self) -> str:
         active = [a for a in self.aspirations if a["status"] == "active"]
-        domains = sorted(set(a["domain"] for a in active))
+        domains = sorted({a["domain"] for a in active})
         lines = ["What I stand for:"]
         lines.append(f"  {CORE_PURPOSE}")
         if domains:

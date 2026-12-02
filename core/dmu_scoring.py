@@ -324,7 +324,7 @@ def _chromadb_results_to_memories(chromadb_results):
                 from datetime import datetime
 
                 ts = datetime.fromisoformat(ts).timestamp()
-            except Exception:
+            except (ValueError, OverflowError, OSError):
                 ts = 0.0
         memories.append(
             _DMUMemory(

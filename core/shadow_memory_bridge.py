@@ -16,7 +16,7 @@ This bridge:
 Usage: wrap memory.save() calls with bridge.validate_before_save()
 """
 
-from typing import Dict, Optional
+from typing import Optional
 
 from drift.core.memory_reliability import get_reliability_engine
 from drift.core.shadow import get_shadow

@@ -7,7 +7,7 @@ import logging
 import math
 import os
 import threading
-from typing import Any, List
+from typing import Any
 
 import numpy as np
 

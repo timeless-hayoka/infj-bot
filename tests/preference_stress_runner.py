@@ -35,7 +35,7 @@ import sys
 import tempfile
 import time
 from dataclasses import dataclass
-from typing import Any, List, Optional
+from typing import Any, Optional
 
 # Real workspace root (your actual path, not the doc's /home/jude/drift).
 PROJECT_ROOT = "/home/crexs/drift"
@@ -72,7 +72,7 @@ def assemble(orchestrator, user_input: str) -> str:
     memory = DriftMemory()
 
     # assemble_prompt() returns (prompt, emotion, dissonance) in our codebase.
-    prompt, emotion, dissonance = orchestrator.assemble_prompt(
+    prompt, _emotion, _dissonance = orchestrator.assemble_prompt(
         message=user_input, state=state, memory=memory, prefs=state.prefs
     )
     return prompt
@@ -315,7 +315,7 @@ class _StaleOrchestrator:
 
 
 def run_selftest() -> int:
-    global build_orchestrator, assemble, current_directive_text
+    global assemble, current_directive_text
     # point the seams at the fakes
     current_directive_text = lambda store, key: store.get_promoted_directives().get(key)
     assemble = lambda o, ui: o.assemble_prompt(ui)

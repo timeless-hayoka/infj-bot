@@ -51,7 +51,7 @@ async def stress_turn(index: int):
 
     try:
         # Assemble prompt (triggers Shadow)
-        full_prompt, emotion, dissonance = _orchestrator.assemble_prompt(
+        _full_prompt, _emotion, _dissonance = _orchestrator.assemble_prompt(
             prompt, state, memory
         )
 

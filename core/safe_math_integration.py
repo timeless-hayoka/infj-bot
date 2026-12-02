@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import contextvars
 import re
-from typing import Any, Dict, List
+from typing import Any
 
 from drift.core.safe_math import MathError, compute, looks_like_math
 
@@ -305,7 +305,7 @@ def _run_integration_check() -> None:
 
     # Hook 2: critic catches drift
     fake_draft = "The answer is approximately 0.999 which rounds to 1."
-    corrected, violations = critic_math_check(fake_draft, grounded)
+    _corrected, violations = critic_math_check(fake_draft, grounded)
     print(f"  critic hook OK — violations: {violations}")
     print("  both hooks reachable and returning expected shapes")
     print("SMOKE-CHECK PASSED")

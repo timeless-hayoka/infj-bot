@@ -23,7 +23,7 @@ import json
 import re
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
-from typing import Dict, List, Optional, Set, Tuple
+from typing import List, Optional
 
 # ── Helpers ─────────────────────────────────────────────────────────
 
@@ -320,7 +320,7 @@ class ChainNavigator:
                     m for m in matches if (m.scope or "global") == scope_key
                 ]
                 candidates = scoped_matches or matches
-                best = sorted(candidates, key=lambda c: len(c.nodes), reverse=True)[0]
+                best = max(candidates, key=lambda candidate: len(candidate.nodes))
                 best.scope = scope_key
                 scope_cache[fp] = best
                 return best

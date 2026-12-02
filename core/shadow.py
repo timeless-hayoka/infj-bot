@@ -36,7 +36,7 @@ import threading
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Optional
 
 from drift.core.config import SHADOW_DB
 
@@ -441,9 +441,9 @@ class Shadow:
 
     def _save_state(self, conn: sqlite3.Connection | None = None) -> None:
         if conn is None:
-            with sqlite3.connect(self.db_path) as conn:
-                self._save_state(conn)
-                conn.commit()
+            with sqlite3.connect(self.db_path) as new_conn:
+                self._save_state(new_conn)
+                new_conn.commit()
             return
         for key, value in asdict(self._state).items():
             if isinstance(value, datetime):

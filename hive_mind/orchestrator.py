@@ -1,6 +1,6 @@
 """HiveOrchestrator — node registry and heartbeat for the Hive Mind."""
 
-from typing import ClassVar, Dict, List
+from typing import ClassVar
 
 
 class HiveOrchestrator:

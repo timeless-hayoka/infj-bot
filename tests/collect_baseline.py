@@ -106,8 +106,8 @@ def run_baseline_session(
         # STUB: replace with your actual axis extraction
         raw_axes = _extract_continuity_axes(prompt, response, drift_session)
 
-        for axis in session_axis_data:
-            session_axis_data[axis].append(raw_axes.get(axis, 0.0))
+        for axis, values in session_axis_data.items():
+            values.append(raw_axes.get(axis, 0.0))
 
         logger.log_event(
             run_id,

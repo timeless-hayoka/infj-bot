@@ -106,7 +106,7 @@ class ExperimentControl:
             git_hash = (
                 subprocess.check_output(["git", "rev-parse", "HEAD"]).decode().strip()
             )
-        except Exception:
+        except (OSError, subprocess.CalledProcessError, UnicodeDecodeError):
             git_hash = "unknown"
 
         RunLogger.get_instance().log_run_start(self.run_id, config, git_hash)
