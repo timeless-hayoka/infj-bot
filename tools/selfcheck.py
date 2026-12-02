@@ -260,7 +260,7 @@ def check_sqlite_databases() -> Any:
             conn.close()
             if result is None or result[0] != "ok":
                 failures.append(f"{db_path.name}: integrity_check={result}")
-        except Exception as e:
+        except sqlite3.Error as e:
             failures.append(f"{db_path.name}: {e}")
 
     if failures:
@@ -317,7 +317,7 @@ def check_required_tables() -> Any:
             missing = [t for t in tables if t not in existing]
             if missing:
                 failures.append(f"{db_name}: missing tables {missing}")
-        except Exception as e:
+        except sqlite3.Error as e:
             failures.append(f"{db_name}: {e}")
 
     if failures:
@@ -532,7 +532,7 @@ def check_disk_space() -> Any:
         return _quick_check(
             "disk_space", True, f"{free_gb:.1f} GB free ({pct_free:.0f}%)", start
         )
-    except Exception as e:
+    except OSError as e:
         return _quick_check("disk_space", False, f"Cannot check disk: {e}", start)
 
 
@@ -708,7 +708,7 @@ def _fix_missing_dirs() -> list[str]:
             try:
                 p.mkdir(parents=True, exist_ok=True)
                 fixes.append(f"Created {label} dir: {p}")
-            except Exception as e:
+            except OSError as e:
                 fixes.append(f"Failed to create {label} dir: {e}")
     return fixes
 
