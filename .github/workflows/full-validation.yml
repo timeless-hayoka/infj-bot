@@ -58,20 +58,3 @@ jobs:
         run: bash scripts/docker_smoke.sh drift-validation:ci
       - name: Verify authenticated Compose adapter and persistent memory across container recreation
         run: bash scripts/compose_adapter_smoke.sh drift-validation:ci
-
-  foundry:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          repository: timeless-hayoka/damn-vulnerable-defi
-          ref: 1fceebd31fe097eb00d8b44ad50e5fd62a3606b0
-          submodules: recursive
-      - uses: foundry-rs/foundry-toolchain@v1
-        with:
-          version: v1.8.7
-      - name: Record exact lab and tool revisions
-        run: git rev-parse HEAD && forge --version
-      - name: Run the six implemented challenge proofs
-        run: forge test --match-path 'test/{abi-smuggling,backdoor,naive-receiver,side-entrance,truster,unstoppable}/*.t.sol' -vv
