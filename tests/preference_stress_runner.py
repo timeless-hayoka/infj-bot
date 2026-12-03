@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Verify preference replacement through DRIFT's real flattened prompt path.
 
 Exit codes: 0 PASS, 1 property failure, 2 INCONCLUSIVE integration/setup failure.
@@ -285,7 +284,7 @@ def _live(cycles: int, output_dir: Path | None = None) -> int:
         result = exercise(
             run_dir if caller_owned else run_dir / "artifacts", cycles=cycles
         )
-    except Exception as exc:  # noqa: BLE001 - any integration failure is INCONCLUSIVE
+    except Exception as exc:  # noqa: BLE001 - report integration failure as inconclusive
         print("INCONCLUSIVE", file=sys.stderr)
         print(f"reason={type(exc).__name__}: {exc}", file=sys.stderr)
         print(f"retained_artifacts={run_dir}", file=sys.stderr)

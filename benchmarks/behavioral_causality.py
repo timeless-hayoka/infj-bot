@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import random
-from datetime import UTC, datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 VERSION = "1.0"

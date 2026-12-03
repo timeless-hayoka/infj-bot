@@ -113,6 +113,7 @@ anchor = "drift.interfaces.cli:main"
 ignore = ["E402", "E702", "E731", "F841", "F401", "F811", "E701", "F821", "E722", "E741"]
 
 [tool.ruff.lint.per-file-ignores]
+# Repository name contains a hyphen; these package initializers are valid.
 "automation/__init__.py" = ["N999"]
 "automation/mouse/__init__.py" = ["N999"]
 "benchmarks/__init__.py" = ["N999"]
