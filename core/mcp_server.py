@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 from typing import Any, Optional
 
@@ -414,6 +415,7 @@ def create_http_app(token: str | None = None) -> FastAPI:
 
     @app.get("/health")
     def health() -> dict[str, str]:
+        # Liveness only: no tool invocation, quota accounting, or model initialization.
         return {"status": "ok", "transport": "http"}
 
     @app.get("/status")
@@ -463,15 +465,14 @@ def create_http_app(token: str | None = None) -> FastAPI:
                         "window_seconds": decision.window_seconds,
                     },
                 )
+                retry_after = max(1, math.ceil(decision.retry_after_seconds))
                 raise HTTPException(
                     status_code=429,
                     detail=(
                         f"Rate limit exceeded for {tool_name}. "
-                        f"Retry in about {max(1, int(decision.retry_after_seconds))} seconds."
+                        f"Retry in about {retry_after} seconds."
                     ),
-                    headers={
-                        "Retry-After": str(max(1, int(decision.retry_after_seconds)))
-                    },
+                    headers={"Retry-After": str(retry_after)},
                 )
         except PermissionError as exc:
             security.audit(
@@ -538,7 +539,15 @@ def create_http_app(token: str | None = None) -> FastAPI:
         now = time.time()
         last = last_run.get(key, 0)
         if now - last < min_interval:
-            raise HTTPException(status_code=429, detail="Autonomy calls too frequent")
+            retry_after = max(1, math.ceil(last + min_interval - now))
+            logger.warning(
+                "MCP HTTP 429 reason=autonomy_interval retry_after=%d", retry_after
+            )
+            raise HTTPException(
+                status_code=429,
+                detail="Autonomy calls too frequent",
+                headers={"Retry-After": str(retry_after)},
+            )
         last_run[key] = now
 
         results = []

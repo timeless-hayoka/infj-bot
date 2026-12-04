@@ -6,6 +6,17 @@ on:
       - '.github/workflows/drift-tunnel-trial.yml'
       - 'scripts/tunnel_trial.sh'
       - 'docs/tunnel-trial-request.txt'
+  pull_request:
+    branches: [anchor, feat/drift-private-mcp]
+    paths:
+      - '.github/workflows/drift-tunnel-trial.yml'
+      - 'core/gateway.py'
+      - 'core/mcp_server.py'
+      - 'core/private_mcp.py'
+      - 'core/cloud_adapter.py'
+      - 'scripts/tunnel_trial.sh'
+      - 'scripts/compose_adapter_smoke.sh'
+      - 'tests/test_middleware_recovery.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,6 +37,7 @@ jobs:
     needs: preflight
     if: >-
       github.ref == 'refs/heads/feat/drift-private-mcp' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'ci(tunnel): launch explicitly authorized private trial')
     environment: drift-tunnel-test
     runs-on: ubuntu-latest
