@@ -77,7 +77,11 @@ class PrivateAdapterTests(unittest.TestCase):
 
     def test_does_not_retry_auth_redirect_or_unusable_header(self):
         for status, value in (
-            (401, "0"), (302, "0"), (429, None), (429, SENSITIVE), (429, "60")
+            (401, "0"),
+            (302, "0"),
+            (429, None),
+            (429, SENSITIVE),
+            (429, "60"),
         ):
             with (
                 self.subTest(status=status, value=value),
@@ -95,8 +99,11 @@ class PrivateAdapterTests(unittest.TestCase):
                 self.assertNotIn(SENSITIVE, str(logs.output))
                 self.assertNotIn(TOKEN, str(logs.output))
 
+
 class HealthTests(unittest.IsolatedAsyncioTestCase):
-    async def test_adapter_health_authenticates_without_loading_memory_or_inference(self):
+    async def test_adapter_health_authenticates_without_loading_memory_or_inference(
+        self,
+    ):
         with patch.dict(os.environ, {"DRIFT_PLUGIN_TOKEN": TOKEN}):
             app = cloud_adapter.create_app()
         async with httpx.AsyncClient(
@@ -141,7 +148,8 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
                 else:
                     state.global_sem = asyncio.Semaphore(0)
                 async with httpx.AsyncClient(
-                    transport=httpx.ASGITransport(app=middleware), base_url="http://test"
+                    transport=httpx.ASGITransport(app=middleware),
+                    base_url="http://test",
                 ) as client:
                     with patch.object(middleware, "_verify_key", return_value="free"):
                         before = state.daily_usage.copy()
