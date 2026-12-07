@@ -18,7 +18,7 @@ preflight)
     "$client" help quickstart >/dev/null
     "$client" run --help >/dev/null
     docker build -t "$image" .
-    docker run --rm --network none --entrypoint python "$image" tests/test_middleware_recovery.py
+    docker run --rm --network none --entrypoint python "$image" -m unittest discover -s tests -p test_middleware_recovery.py
     bash scripts/compose_adapter_smoke.sh "$image"
     ;;
 live)
