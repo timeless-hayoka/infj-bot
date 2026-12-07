@@ -17,6 +17,10 @@ on:
       - 'scripts/tunnel_trial.sh'
       - 'scripts/compose_adapter_smoke.sh'
       - 'tests/test_middleware_recovery.py'
+      - 'Dockerfile'
+      - 'docker-compose.yml'
+      - 'pyproject.toml'
+      - 'requirements.txt'
   workflow_dispatch:
 permissions:
   contents: read
