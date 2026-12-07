@@ -18,3 +18,11 @@ tunnel-client run --profile drift-private
 7. If ChatGPT custom MCP access is unavailable, the Responses API can use the tunnel_id directly subject to API permissions and billing.
 
 CI validates actual MCP stdio initialization, exact tool allowlist, authenticated health, rejected wrong token, denied unknown tool, input bounds and retrieval of a synthetic marker persisted across container recreation. A successful CI run is not evidence of a live OpenAI tunnel or ChatGPT invocation.
+
+## Readiness and HTTP 429
+
+The private route is ChatGPT → tunnel client → `drift.core.private_mcp` → the loopback Compose adapter. The general gateway and HTTP MCP bridge have separate ingress limits. Their 429 responses distinguish token refill, daily quota, queue pressure, per-tool limits and the autonomy interval. Respect `Retry-After` and avoid automatically replaying tool calls with side effects.
+
+`drift_health` checks the authenticated adapter response without initializing memory, invoking a model or debiting inference quota. The tunnel client's `/readyz` checks client readiness. Neither check exercises a ChatGPT tool invocation. The private MCP wrapper retries an explicit adapter 429 only when a valid `Retry-After` fits within five seconds of total waiting, with at most three attempts. Longer waits and missing or invalid headers produce a sanitized rate-limit error. Adapter diagnostics contain the fixed route, HTTP status and attempt. Startup probes poll for connection failures or 503 and report other statuses immediately. The trial reports local HTTP status and lifecycle events without publishing the tunnel client's raw runtime log. A 429 from ChatGPT or the tunnel control plane is outside the adapter retry path.
+
+Pull requests targeting `anchor` or the private MCP branch can run preflight without tunnel credentials. The live job still requires the dedicated branch, explicit launch, protected environment and restricted credentials.

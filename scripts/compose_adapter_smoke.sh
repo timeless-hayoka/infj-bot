@@ -7,7 +7,6 @@ export DRIFT_PLUGIN_TOKEN="$(python3 -c 'import secrets; print(secrets.token_url
 export DRIFT_VAULT_SECRET="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
 export DRIFT_PORT=18080
 cleanup() {
-    docker compose logs --no-color || true
     docker compose down --volumes --remove-orphans >/dev/null || true
 }
 trap cleanup EXIT
@@ -20,20 +19,29 @@ import time
 import urllib.request
 import urllib.error
 
+from drift.core.private_mcp import NoRedirect
+
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
 url = "http://127.0.0.1:8000/health"
 token = os.environ["DRIFT_PLUGIN_TOKEN"]
 for attempt in range(60):
     try:
         req = urllib.request.Request(url, headers={"Authorization": "Bearer " + token})
-        with urllib.request.urlopen(req, timeout=2) as response:
+        with opener.open(req, timeout=2) as response:
             assert response.status == 200
         break
-    except (OSError, urllib.error.URLError):
-        if attempt == 59:
-            raise
-        time.sleep(1)
+    except urllib.error.HTTPError as error:
+        with error:
+            status = error.code
+        if status != 503:
+            raise SystemExit(f"Adapter health rejected (HTTP {status})") from None
+    except OSError:
+        pass
+    if attempt == 59:
+        raise SystemExit("Adapter health timed out")
+    time.sleep(1)
 try:
-    urllib.request.urlopen(url, timeout=2)
+    opener.open(url, timeout=2)
 except urllib.error.HTTPError as error:
     assert error.code == 401
 else:

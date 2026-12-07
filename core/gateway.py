@@ -9,6 +9,7 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import sqlite3
 import time
 from pathlib import Path
@@ -56,6 +57,10 @@ class TokenBucket:
         self.lock = asyncio.Lock()
 
     async def acquire(self) -> bool:
+        return await self.acquire_retry_after() == 0
+
+    async def acquire_retry_after(self) -> int:
+        """Consume a token or report whole seconds until one is available."""
         async with self.lock:
             now = time.time()
             elapsed = now - self.last_refill
@@ -63,8 +68,8 @@ class TokenBucket:
             self.last_refill = now
             if self.tokens >= 1.0:
                 self.tokens -= 1.0
-                return True
-            return False
+                return 0
+            return max(1, math.ceil((1.0 - self.tokens) / self.refill_rate))
 
 
 class GatewayState:
@@ -409,7 +414,6 @@ class HardenedGatewayMiddleware:
 
         if is_local and (not auth_header or not auth_header.startswith("Bearer ")):
             tier = "admin"
-            key_prefix = "local_bypass"
             key_hash = "local_bypass"
         else:
             if not auth_header or not auth_header.startswith("Bearer "):
@@ -439,15 +443,15 @@ class HardenedGatewayMiddleware:
                 return
 
             key_hash = hashlib.sha256(raw_key.encode()).hexdigest()
-            key_prefix = raw_key[:15]
 
         # 4. Enforce Token Bucket limits & Daily Caps
         tier_config = TIERS.get(tier, TIERS["free"])
         bucket = state_manager.get_bucket(key_hash, tier)
 
-        if not await bucket.acquire():
+        retry_after = await bucket.acquire_retry_after()
+        if retry_after:
             logger.warning(
-                f"Rate limit hit on key {key_prefix} ({tier}) from {client_ip} on {path}"
+                "Gateway HTTP 429 reason=token_bucket retry_after=%d", retry_after
             )
             response = JSONResponse(
                 {
@@ -455,13 +459,16 @@ class HardenedGatewayMiddleware:
                     "message": f"Rate limit exceeded for tier '{tier}'.",
                 },
                 status_code=429,
+                headers={"Retry-After": str(retry_after)},
             )
             await response(scope, custom_receive, send)
             return
 
         if not state_manager.increment_daily_usage(key_hash, tier_config["daily_cap"]):
+            _, window_start = state_manager.daily_usage[key_hash]
+            retry_after = max(1, math.ceil(window_start + 86400 - time.time()))
             logger.warning(
-                f"Daily quota hit on key {key_prefix} ({tier}) from {client_ip}"
+                "Gateway HTTP 429 reason=daily_quota retry_after=%d", retry_after
             )
             response = JSONResponse(
                 {
@@ -469,6 +476,7 @@ class HardenedGatewayMiddleware:
                     "message": "Daily request quota exceeded.",
                 },
                 status_code=429,
+                headers={"Retry-After": str(retry_after)},
             )
             await response(scope, custom_receive, send)
             return
@@ -480,8 +488,9 @@ class HardenedGatewayMiddleware:
                 state_manager.global_sem.acquire(), timeout=QUEUE_TIMEOUT_SECONDS
             )
         except TimeoutError:
-            logger.error(
-                f"Concurrency queue timeout reached for key {key_prefix} on {path}"
+            retry_after = math.ceil(QUEUE_TIMEOUT_SECONDS)
+            logger.warning(
+                "Gateway HTTP 429 reason=concurrency_queue retry_after=%d", retry_after
             )
             response = JSONResponse(
                 {
@@ -489,6 +498,7 @@ class HardenedGatewayMiddleware:
                     "message": "Server concurrency queue full. Please try again later.",
                 },
                 status_code=429,
+                headers={"Retry-After": str(retry_after)},
             )
             await response(scope, custom_receive, send)
             return
@@ -501,6 +511,8 @@ class HardenedGatewayMiddleware:
             async def wrapped_send(message):
                 if message["type"] == "http.response.start":
                     captured_status[0] = message["status"]
+                    if captured_status[0] == 429:
+                        logger.warning("Gateway HTTP 429 reason=downstream")
                 await send(message)
 
             await self.app(scope, custom_receive, wrapped_send)
@@ -524,11 +536,10 @@ class HardenedGatewayMiddleware:
             log_data = {
                 "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "method": method,
-                "path": path,
-                "client_ip": client_ip,
-                "key_prefix": key_prefix,
                 "tier": tier,
                 "status": response_status,
                 "latency_ms": round(duration * 1000.0, 2),
             }
+            if response_status != 429:
+                log_data.update(path=path, client_ip=client_ip)
             logger.info(json.dumps(log_data))
