@@ -1,13 +1,41 @@
 """Private stdio MCP gateway for the authenticated local DRIFT adapter."""
 
 import json
+import logging
+import math
 import os
+import time
+import urllib.error
 import urllib.request
+from email.utils import parsedate_to_datetime
 from typing import Annotated
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import Field
+
+logger = logging.getLogger(__name__)
+MAX_RETRY_WAIT = 5
+MAX_ATTEMPTS = 3
+
+
+def retry_after_seconds(value: str | None) -> int | None:
+    """Accept HTTP delay-seconds and HTTP-date without logging raw headers."""
+    if not value:
+        return None
+    value = value.strip()
+    if value.isascii() and value.isdecimal():
+        try:
+            return int(value)
+        except ValueError:
+            return None
+    try:
+        date = parsedate_to_datetime(value)
+        if date.tzinfo is None:
+            return None
+        return max(0, math.ceil(date.timestamp() - time.time()))
+    except (ValueError, TypeError, OverflowError, OSError):
+        return None
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -35,17 +63,47 @@ def create_server() -> FastMCP:
                 "Content-Type": "application/json",
             },
         )
-        try:
-            with opener.open(request, timeout=15) as response:
-                raw = response.read(262145)
-            if len(raw) > 262144:
-                raise ValueError("Oversized response")
-            value = json.loads(raw)
-            if not isinstance(value, dict):
-                raise TypeError("Invalid response")
-        except (OSError, TypeError, ValueError):
-            raise RuntimeError("DRIFT adapter unavailable") from None
-        return value
+        remaining_wait = MAX_RETRY_WAIT
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            try:
+                with opener.open(request, timeout=15) as response:
+                    raw = response.read(262145)
+                if len(raw) > 262144:
+                    raise ValueError("Oversized response")
+                value = json.loads(raw)
+                if not isinstance(value, dict):
+                    raise TypeError("Invalid response")
+                return value
+            except urllib.error.HTTPError as error:
+                with error:
+                    status = error.code
+                    delay = retry_after_seconds(error.headers.get("Retry-After"))
+                should_retry = (
+                    status == 429
+                    and attempt < MAX_ATTEMPTS
+                    and delay is not None
+                    and delay <= remaining_wait
+                )
+                logger.warning(
+                    "DRIFT adapter route=%s status=%d attempt=%d retry=%s",
+                    path,
+                    status,
+                    attempt,
+                    should_retry,
+                )
+                if not should_retry:
+                    if status == 429:
+                        raise RuntimeError(
+                            "DRIFT adapter rate limited (HTTP 429)"
+                        ) from None
+                    raise RuntimeError("DRIFT adapter unavailable") from None
+                remaining_wait -= delay
+                time.sleep(delay)
+            except (OSError, TypeError, ValueError):
+                logger.warning(
+                    "DRIFT adapter route=%s invalid or unavailable response", path
+                )
+                raise RuntimeError("DRIFT adapter unavailable") from None
 
     server = FastMCP("PHI-DRIFT-private")
     read_only = ToolAnnotations(

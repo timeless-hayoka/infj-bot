@@ -18,6 +18,7 @@ preflight)
     "$client" help quickstart >/dev/null
     "$client" run --help >/dev/null
     docker build -t "$image" .
+    docker run --rm --network none --entrypoint python "$image" -m unittest discover -s tests -p test_middleware_recovery.py
     bash scripts/compose_adapter_smoke.sh "$image"
     ;;
 live)
@@ -38,9 +39,18 @@ live)
     docker compose up -d --no-build
     cid="$(docker compose ps -q drift-core)"
     test -n "$cid"
+    probe_status() {
+        curl --silent --noproxy '*' --max-time 2 --output /dev/null \
+          --write-out '%{http_code}' "$@" || true
+    }
     for i in $(seq 1 60); do
-        if curl --silent --fail -H "Authorization: Bearer $DRIFT_PLUGIN_TOKEN" http://127.0.0.1:18080/health >/dev/null; then break; fi
-        test "$i" -lt 60 || exit 1
+        status="$(probe_status -H "Authorization: Bearer $DRIFT_PLUGIN_TOKEN" http://127.0.0.1:18080/health)"
+        case "$status" in
+            200) break ;;
+            000|503) ;;
+            *) echo "Adapter health rejected (HTTP $status)"; exit 1 ;;
+        esac
+        test "$i" -lt 60 || { echo "Adapter health timed out (HTTP $status)"; exit 1; }
         sleep 1
     done
     # The child inherits only the container's disposable adapter credentials.
@@ -49,14 +59,20 @@ live)
     pid=$!
     for i in $(seq 1 60); do
         kill -0 "$pid" || { echo "Tunnel client exited before readiness"; exit 1; }
-        if curl --silent --fail http://127.0.0.1:18081/readyz >/dev/null; then break; fi
+        status="$(probe_status http://127.0.0.1:18081/readyz)"
+        case "$status" in
+            200) break ;;
+            000|503) ;;
+            *) echo "Tunnel readiness rejected (HTTP $status)"; exit 1 ;;
+        esac
         test "$i" -lt 60 || { echo "Tunnel readiness not established"; exit 1; }
         sleep 1
     done
     echo "Tunnel client readiness observed; health-only private trial available for up to 10 minutes."
     for i in $(seq 1 120); do
         kill -0 "$pid" || { echo "Tunnel process stopped unexpectedly"; exit 1; }
-        curl --silent --fail http://127.0.0.1:18081/readyz >/dev/null || exit 1
+        status="$(probe_status http://127.0.0.1:18081/readyz)"
+        test "$status" = 200 || { echo "Tunnel lost readiness (HTTP $status)"; exit 1; }
         sleep 5
     done
     echo "Bounded trial window ended. No user memory was mounted."

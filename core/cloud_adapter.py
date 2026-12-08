@@ -30,7 +30,7 @@ def create_app() -> FastAPI:
         openapi_url=None,
     )
 
-    def authenticate(authorization: str | None = Header(default=None)) -> None:
+    async def authenticate(authorization: str | None = Header(default=None)) -> None:
         supplied = ""
         if authorization and authorization.startswith("Bearer "):
             supplied = authorization[7:]
@@ -38,7 +38,7 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=401, detail="Unauthorized")
 
     @app.get("/health", dependencies=[Depends(authenticate)])
-    def health() -> dict[str, str]:
+    async def health() -> dict[str, str]:
         return {"status": "ready", "adapter": "drift-readonly-v1"}
 
     @app.post("/memory/search", dependencies=[Depends(authenticate)])
