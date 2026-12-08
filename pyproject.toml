@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 py-modules = ["config_adapter"]
-packages = ["drift", "drift.interfaces", "drift.evals", "drift.metrics", "drift.core", "drift.core.plugins", "drift.core.hive", "drift.tools", "drift.automation", "drift.automation.mouse", "drift.hive_mind", "drift.hive_mind.protocol", "drift.trinity", "drift.trinity.adapters", "drift.trinity.council", "drift.trinity.sarif_pipeline", "drift.plugins"]
+packages = ["drift", "drift.adapters", "drift.interfaces", "drift.evals", "drift.metrics", "drift.core", "drift.core.plugins", "drift.core.hive", "drift.tools", "drift.automation", "drift.automation.mouse", "drift.hive_mind", "drift.hive_mind.protocol", "drift.trinity", "drift.trinity.adapters", "drift.trinity.council", "drift.trinity.sarif_pipeline", "drift.plugins"]
 
 [tool.setuptools.package-dir]
 drift = "drift"
