@@ -382,9 +382,11 @@ def count_rows(path, query):
 
 def run_worker(root, phase, local_config=None):
     command = [sys.executable, str(Path(__file__).resolve()), "--worker", phase]
+    provider = None
     if local_config:
         command += ["--local-config", str(local_config)]
-    provider = local_config.get("provider") if local_config else None
+        config = json.loads(Path(local_config).read_text(encoding="utf-8"))
+        provider = config.get("provider")
     env = isolated_env(root, provider)
     if local_config:
         env["DRIFT_USE_OPENAI"] = "false"

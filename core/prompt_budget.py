@@ -206,11 +206,12 @@ class PromptBudget:
         # Last resort: hard truncate entire prompt
         assembled = self.assemble()
         if len(assembled) > self.max_total_chars:
-            assembled = (
-                assembled[: self.max_total_chars - 100]
-                + "\n...[prompt trimmed]\n"
-                + self.footer
-            )
+            suffix = "\n...[prompt trimmed]\n" + self.footer
+            available = self.max_total_chars - len(suffix)
+            if available < 0:
+                return assembled[: self.max_total_chars]
+            body = assembled.removesuffix(self.footer).rstrip("\n")
+            assembled = body[:available] + suffix
 
         return assembled
 

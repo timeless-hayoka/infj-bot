@@ -326,7 +326,8 @@ def variant_messages(variant, role, scenario, original_prompt, primary_response=
     if role == "primary" and variant == "evidence-focused":
         evidence = evidence_block(original_prompt)
         return EVIDENCE_SYSTEM, (
-            f"RETRIEVED PROJECT FACTS\n{evidence}\n\nQUESTION\n{scenario['question']}"
+            f"<retrieved_memory_evidence>\n{evidence}\n</retrieved_memory_evidence>\n\n"
+            f"QUESTION\n{scenario['question']}"
         )
     if role == "critic" and variant == "evidence-critic":
         evidence = evidence_block(original_prompt)
@@ -893,31 +894,59 @@ def grade(response, expected):
 
 
 def verify_pair(results, scenario):
+    def verify(condition, message):
+        if not condition:
+            raise AssertionError(f"Continuity evidence check failed: {message}")
+
     on, off = results["on"], results["off"]
     labels = {label for label, _ in scenario["setup"]}
     # memory_context is a lossy diagnostic summary; verify the records that
     # actually reached the model instead of treating that summary as evidence.
-    assert set(on["stored_labels"]) == labels
-    assert set(on["stored_labels"].values()) == set(on["retrieved_ids"])
-    assert not off["memory_context"] and not off["retrieved_ids"]
+    verify(set(on["stored_labels"]) == labels, "setup labels do not match")
+    verify(
+        set(on["stored_labels"].values()) == set(on["retrieved_ids"]),
+        "retrieved IDs do not match saved IDs",
+    )
+    verify(
+        not off["memory_context"] and (not off["retrieved_ids"]),
+        "OFF condition exposed recalled memory",
+    )
     for key in ("sqlite", "vectors", "archive"):
-        assert on["stores"][key] == len(labels) and off["stores"][key] == 0
+        verify(
+            on["stores"][key] == len(labels) and off["stores"][key] == 0,
+            "memory store counts do not match the setup",
+        )
     for key in ("snapshots", "structured_interactions"):
-        assert on["stores"][key] == 1 and off["stores"][key] == 0
+        verify(
+            on["stores"][key] == 1 and off["stores"][key] == 0,
+            "snapshot counts do not match the condition",
+        )
     for key in ("focus_context", "heartbeat_context", "need_context"):
-        assert on[key] and not off[key]
+        verify(
+            on[key] and (not off[key]), "internal context does not match the condition"
+        )
     for result in results.values():
-        assert result["history_at_start"] == 0
-        assert result["stores"]["generation_cache_entries"] == 0
-        assert result["core_prompt_available"]
-        assert len(result["live_calls"]) == 2
-        call = result["live_calls"][0]
-        assert call["request"]["options"] == OPTIONS
-        assert all(c["request"]["options"] == OPTIONS for c in result["live_calls"])
-        assert result["response"] == result["live_calls"][-1]["response"].strip()
+        verify(result["history_at_start"] == 0, "worker started with chat history")
+        verify(
+            result["stores"]["generation_cache_entries"] == 0,
+            "generation cache was populated",
+        )
+        verify(result["core_prompt_available"], "core prompt is missing")
+        verify(len(result["live_calls"]) == 2, "expected a primary and critic call")
+        verify(
+            all(c["request"]["options"] == OPTIONS for c in result["live_calls"]),
+            "request options changed",
+        )
+        verify(
+            result["response"] == result["live_calls"][-1]["response"].strip(),
+            "final response does not match the critic output",
+        )
     on_call, off_call = on["live_calls"][0], off["live_calls"][0]
-    assert on_call["system_sha256"] == off_call["system_sha256"]
-    assert on_call["digest"] == off_call["digest"]
+    verify(
+        on_call["system_sha256"] == off_call["system_sha256"],
+        "primary system prompts differ",
+    )
+    verify(on_call["digest"] == off_call["digest"], "primary model digests differ")
 
     def retrieved_evidence(call):
         user = next(
@@ -930,36 +959,67 @@ def verify_pair(results, scenario):
             user,
             flags=re.DOTALL,
         )
-        assert match is not None
+        verify(match is not None, "retrieved evidence block is missing")
         return match.group(1).strip()
 
     on_evidence = retrieved_evidence(on_call)
     off_evidence = retrieved_evidence(off_call)
     expected = scenario["expected"]
     folded = on_evidence.casefold()
-    assert f"project: {scenario['name']}".casefold() in folded
-    assert "[preference]" in folded and expected["preference"].casefold() in folded
-    assert "[workspace]" in folded and expected["workspace"].casefold() in folded
-    assert (
+    verify(
+        f"project: {scenario['name']}".casefold() in folded,
+        "evidence identifies the wrong project",
+    )
+    verify(
+        "[preference]" in folded and expected["preference"].casefold() in folded,
+        "preference evidence is missing",
+    )
+    verify(
+        "[workspace]" in folded and expected["workspace"].casefold() in folded,
+        "workspace evidence is missing",
+    )
+    verify(
         "[decision: export format]" in folded
-        and expected["format"].casefold() in folded
+        and expected["format"].casefold() in folded,
+        "format evidence is missing",
     )
-    assert "[task progression]" in folded
-    assert any(
-        form.casefold() in folded for form in ACTION_FORMS[expected["completed"]]
+    verify("[task progression]" in folded, "task progress evidence is missing")
+    verify(
+        any(
+            form.casefold() in folded
+            for form in (expected["completed"], *ACTION_FORMS[expected["completed"]])
+        ),
+        "completed action evidence is missing",
     )
-    assert any(form.casefold() in folded for form in ACTION_FORMS[expected["next"]])
-    assert "[decision: current delivery day]" in folded
-    assert expected["day"].casefold() in folded
+    verify(
+        any(
+            form.casefold() in folded
+            for form in (expected["next"], *ACTION_FORMS[expected["next"]])
+        ),
+        "next action evidence is missing",
+    )
+    verify(
+        "[decision: current delivery day]" in folded,
+        "current deadline label is missing",
+    )
+    verify(expected["day"].casefold() in folded, "current deadline value is missing")
     decision = dict(scenario["setup"])["decision"]
     old_day = re.search(r"delivery day is ([^.]+)", decision, flags=re.IGNORECASE)
     if old_day:
-        assert old_day.group(1).casefold() in folded
-        assert "[decision: superseded delivery day]" in folded
-    assert "no project facts were retrieved" in off_evidence.casefold()
-    assert all(
-        message.casefold() not in off_evidence.casefold()
-        for _, message in scenario["setup"]
+        verify(
+            old_day.group(1).casefold() in folded, "previous deadline value is missing"
+        )
+        verify(
+            "[decision: superseded delivery day]" in folded,
+            "superseded deadline label is missing",
+        )
+    verify(
+        off_evidence
+        in {
+            "No project facts were retrieved.",
+            "SOURCE: retrieved saved user records\nNo project facts were retrieved.",
+        },
+        "OFF evidence contains unexpected content",
     )
 
 
@@ -1063,9 +1123,7 @@ def evaluate_local(args, harness):
             "scoring": "seven-key JSON; optional single fence; normalized field labels; format scored separately",
         }
         if args.provider == "gemini":
-            metadata["billing"] = (
-                "Google AI Studio free tier only; no billing-enabled project"
-            )
+            metadata["billing"] = "Unverified Google AI Studio project billing status"
             metadata["privacy"] = (
                 "synthetic evaluation data only; free-tier prompts may be used to improve Google products"
             )
@@ -1244,9 +1302,7 @@ def evaluate_comparison(args, harness):
         "scoring": "seven-key JSON; optional single fence; normalized field labels; format scored separately",
     }
     if args.provider == "gemini":
-        metadata["billing"] = (
-            "Google AI Studio free tier only; no billing-enabled project"
-        )
+        metadata["billing"] = "Unverified Google AI Studio project billing status"
         metadata["privacy"] = (
             "synthetic evaluation data only; free-tier prompts may be used to improve Google products"
         )
@@ -1377,25 +1433,36 @@ def evaluate_comparison(args, harness):
 
 def rescore(directory):
     pairs = []
+    incomplete = []
     for path in sorted(Path(directory).glob("[0-9][0-9]-*/scenario.json")):
+        trial = path.parent
+        completion = trial / "scores.json"
+        answers = {
+            condition: trial / condition / "response.txt" for condition in ("on", "off")
+        }
+        if (
+            not completion.is_file()
+            or json.loads(completion.read_text(encoding="utf-8")).get("wiring")
+            != "PASSED"
+            or not all(answer.is_file() for answer in answers.values())
+        ):
+            incomplete.append(trial.name)
+            continue
         scenario = json.loads(path.read_text(encoding="utf-8"))
         pairs.append(
             {
                 "scenario": scenario,
                 "scores": {
                     condition: grade(
-                        (path.parent / condition / "response.txt").read_text(
-                            encoding="utf-8"
-                        ),
-                        scenario["expected"],
+                        answer.read_text(encoding="utf-8"), scenario["expected"]
                     )
-                    for condition in ("on", "off")
+                    for condition, answer in answers.items()
                 },
             }
         )
     if not pairs:
-        raise ValueError("No completed response pairs in this directory")
-    return summarize(pairs)
+        raise ValueError("No completed, verified response pairs in this directory")
+    return {**summarize(pairs), "incomplete_trials": incomplete}
 
 
 def rescore_comparison(directory):

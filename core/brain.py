@@ -1550,8 +1550,8 @@ Rules:
             recent_context = "\n---\n".join(str(r) for r in recent_context)
         return self._generate(
             self.critic_model_name,
-            CRITIC_SYSTEM_PROMPT,
-            f"{prompt}\n\nRecent interactions:\n{recent_context}",
+            prompt,
+            f"Recent interactions:\n{recent_context}",
         )
 
     def evaluate_last(self, prompt: str, response: str) -> dict:

@@ -10,7 +10,7 @@ VENV_PY="$VENV_DIR/bin/python"
 # incompatible distro packages. Preserve it, then build a project-local venv.
 if [[ -L "$VENV_DIR" ]] || {
     [[ -f "$VENV_DIR/pyvenv.cfg" ]] &&
-        grep -Eq '^include-system-site-packages[[:space:]]*=[[:space:]]*true$' "$VENV_DIR/pyvenv.cfg"
+        grep -Eiq '^[[:space:]]*include-system-site-packages[[:space:]]*=[[:space:]]*true[[:space:]]*$' "$VENV_DIR/pyvenv.cfg"
 }; then
     backup="$VENV_DIR.pre-isolation"
     suffix=1
@@ -26,7 +26,7 @@ if [[ ! -x "$VENV_PY" ]]; then
     "$PYTHON_BIN" -m venv "$VENV_DIR"
 fi
 
-if grep -Eq '^include-system-site-packages[[:space:]]*=[[:space:]]*true$' "$VENV_DIR/pyvenv.cfg"; then
+if grep -Eiq '^[[:space:]]*include-system-site-packages[[:space:]]*=[[:space:]]*true[[:space:]]*$' "$VENV_DIR/pyvenv.cfg"; then
     echo "Refusing to install into a system-site-enabled virtualenv: $VENV_DIR" >&2
     exit 2
 fi

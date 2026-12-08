@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import local_continuity as local
@@ -66,6 +67,33 @@ class LocalContinuityTests(unittest.TestCase):
         expanded = PromptBudget(max_total_chars=24000, context_budget=16000)
         self.assertTrue(expanded.add("context", text, label="memory"))
         self.assertIn(text.strip(), expanded.assemble())
+
+    def test_hard_trim_respects_budget_with_long_footer(self):
+        budget = PromptBudget(max_total_chars=64)
+        self.assertTrue(budget.add("core", "header " * 40))
+        budget.footer = "footer"
+        trimmed = budget.trim_to_budget()
+        self.assertEqual(len(trimmed), 64)
+        self.assertTrue(trimmed.endswith("\n...[prompt trimmed]\nfooter"))
+        budget.footer *= 40
+        self.assertLessEqual(len(budget.trim_to_budget()), 64)
+
+    def test_restart_worker_loads_provider_from_config_path(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            config = root / "config.json"
+            config.write_text('{"provider":"ollama"}', encoding="utf-8")
+            with (
+                patch.object(harness, "isolated_env", return_value={}) as isolate,
+                patch.object(harness.subprocess, "run") as run,
+            ):
+                run.return_value.returncode = 0
+                run.return_value.stdout = "{}"
+                self.assertEqual(harness.run_worker(root, "probe", config), {})
+            isolate.assert_called_once_with(root, "ollama")
+            self.assertEqual(
+                run.call_args.args[0][-2:], ["--local-config", str(config)]
+            )
 
     def test_prompt_budget_environment_is_opt_in(self):
         names = ("DRIFT_PROMPT_TOTAL_CHARS", "DRIFT_PROMPT_CONTEXT_CHARS")
@@ -223,7 +251,16 @@ class LocalContinuityTests(unittest.TestCase):
                 (trial / condition / "response.txt").write_text(
                     json.dumps(harness.EXPECTED) if condition == "on" else "{}"
                 )
+            with self.assertRaisesRegex(ValueError, "No completed, verified"):
+                local.rescore(folder)
+            local.write_json(trial / "scores.json", {"wiring": "PASSED", "scores": {}})
+            incomplete = Path(folder) / "02-incomplete"
+            incomplete.mkdir()
+            local.write_json(
+                incomplete / "scenario.json", {"expected": harness.EXPECTED}
+            )
             summary = local.rescore(folder)
+            self.assertEqual(summary["incomplete_trials"], ["02-incomplete"])
             self.assertEqual(summary["paired_on_minus_off"], 7)
             self.assertEqual(summary["improved"], 1)
 
@@ -239,6 +276,7 @@ class LocalContinuityTests(unittest.TestCase):
                 for condition, answer in (("on", harness.EXPECTED), ("off", {})):
                     (trial / condition).mkdir()
                     (trial / condition / "response.txt").write_text(json.dumps(answer))
+                local.write_json(trial / "scores.json", {"wiring": "PASSED"})
             result = local.rescore_comparison(root)
             self.assertEqual(set(result), set(local.VARIANTS))
             self.assertEqual(result["current"]["paired_on_minus_off"], 7)

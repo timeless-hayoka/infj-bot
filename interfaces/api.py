@@ -1661,7 +1661,8 @@ async def api_trinity_chat(request: Request):
 
 @app.get("/api/growth")
 async def api_growth():
-    return growth_profile(_get_memory(), state.turns)
+    loaded_memory = await asyncio.to_thread(_get_memory)
+    return await asyncio.to_thread(growth_profile, loaded_memory, state.turns)
 
 
 @app.post("/api/reset")
