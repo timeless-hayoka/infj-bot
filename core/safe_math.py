@@ -195,9 +195,12 @@ def _validate_symbolic_ast(node: ast.AST, depth: int = 0) -> None:
     if isinstance(node, ast.BinOp):
         if not isinstance(node.op, _ALLOWED_BINOPS):
             raise MathError("operator not allowed")
-        if isinstance(node.op, (ast.Div, ast.FloorDiv, ast.Mod)):
-            if isinstance(node.right, ast.Constant) and node.right.value == 0:
-                raise MathError("division by zero")
+        if (
+            isinstance(node.op, (ast.Div, ast.FloorDiv, ast.Mod))
+            and isinstance(node.right, ast.Constant)
+            and node.right.value == 0
+        ):
+            raise MathError("division by zero")
         _validate_symbolic_ast(node.left, depth + 1)
         _validate_symbolic_ast(node.right, depth + 1)
         return

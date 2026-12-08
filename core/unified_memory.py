@@ -344,9 +344,9 @@ class MemoryManager:
 
     def prune_sync(
         self,
-        now: datetime.datetime = None,
+        now: datetime.datetime | None = None,
         threshold: float = 0.15,
-        max_memories: int = None,
+        max_memories: int | None = None,
         force: bool = False,
     ) -> PruneStats:
         """Prune low-value memories using DMU scoring with safety guards.
@@ -437,9 +437,9 @@ class MemoryManager:
 
     async def prune(
         self,
-        now: datetime.datetime = None,
+        now: datetime.datetime | None = None,
         threshold: float = 0.15,
-        max_memories: int = None,
+        max_memories: int | None = None,
         force: bool = False,
     ) -> PruneStats:
         return await anyio.to_thread.run_sync(

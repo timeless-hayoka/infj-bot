@@ -647,7 +647,7 @@ async def chat_loop():
             status = "STABLE"
         else:
             # Run regulated CLI cycle
-            output, regulated_state, status = await asyncio.to_thread(
+            output, _regulated_state, status = await asyncio.to_thread(
                 _workspace.execute_cli_cycle,
                 raw_active_state,
                 user_input,

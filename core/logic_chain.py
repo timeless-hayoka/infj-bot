@@ -23,7 +23,7 @@ import json
 import re
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
-from typing import List, Optional
+from typing import Optional
 
 # ── Helpers ─────────────────────────────────────────────────────────
 
@@ -242,11 +242,10 @@ class ChainMemory:
                             desc = content
                         data = json.loads(desc)
                         return LogicChain.from_dict(data)
-            elif isinstance(results, str):
+            elif isinstance(results, str) and chain_id in results:
                 # Fallback to raw string parsing
-                if chain_id in results:
-                    data = json.loads(results.split("Description:", 1)[1].strip())
-                    return LogicChain.from_dict(data)
+                data = json.loads(results.split("Description:", 1)[1].strip())
+                return LogicChain.from_dict(data)
         except Exception:
             pass
         return None

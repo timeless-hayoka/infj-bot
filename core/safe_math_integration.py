@@ -44,8 +44,8 @@ from typing import Any
 
 from drift.core.safe_math import MathError, compute, looks_like_math
 
-active_grounded_math_var: contextvars.ContextVar[list[GroundedResult]] = (
-    contextvars.ContextVar("active_grounded_math", default=[])
+active_grounded_math_var: contextvars.ContextVar[list[GroundedResult] | None] = (
+    contextvars.ContextVar("active_grounded_math", default=None)
 )
 
 

@@ -89,7 +89,7 @@ def run_memory_decay_test(cycles=500):
     energy = [h["energy"] for h in history]
     mem_count = [h["memory_count"] for h in history]
 
-    fig, axs = plt.subplots(3, 1, figsize=(10, 12))
+    _fig, axs = plt.subplots(3, 1, figsize=(10, 12))
 
     axs[0].plot(turns, pedi, label="PEDI", color="blue")
     axs[0].plot(turns, dii, label="DII", color="green")

@@ -154,10 +154,7 @@ def should_promote(anomaly: ShadowAnomaly, current_cycle: int, mode: str) -> boo
         return False
 
     # Check it hasn't collapsed — still above 10% of initial
-    if current_w < anomaly.initial_weight * 0.1:
-        return False
-
-    return True
+    return not current_w < anomaly.initial_weight * 0.1
 
 
 def adjusted_confidence(base_confidence: float, shadow_influence: float) -> float:

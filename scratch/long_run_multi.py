@@ -123,7 +123,7 @@ def run_single_simulation(run_id: str, cycles: int = 500, test_type: str = "cont
 
 
 def plot_results(all_results):
-    fig, axs = plt.subplots(4, 1, figsize=(12, 16))
+    _fig, axs = plt.subplots(4, 1, figsize=(12, 16))
 
     for run_id, history in all_results.items():
         days = [h["day"] for h in history]

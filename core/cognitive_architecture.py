@@ -555,9 +555,12 @@ class CognitiveArchitecture:
                 if isinstance(node.func, ast.Name):
                     if node.func.id in ("eval", "exec", "compile"):
                         return False, f"Forbidden function call: {node.func.id}"
-                elif isinstance(node.func, ast.Attribute):
-                    if node.func.attr in ("__import__", "eval", "exec"):
-                        return False, f"Forbidden method call: {node.func.attr}"
+                elif isinstance(node.func, ast.Attribute) and node.func.attr in (
+                    "__import__",
+                    "eval",
+                    "exec",
+                ):
+                    return False, f"Forbidden method call: {node.func.attr}"
         return True, "OK"
 
     # ---- Reporting ----

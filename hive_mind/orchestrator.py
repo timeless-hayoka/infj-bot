@@ -8,7 +8,7 @@ class HiveOrchestrator:
 
     _DEFAULT_NODES: ClassVar[list[str]] = ["spark-0", "seed-1", "sprout-2", "lantern-4"]
 
-    def __init__(self, nodes: list[str] = None):
+    def __init__(self, nodes: list[str] | None = None):
         self._nodes: list[str] = list(nodes or self._DEFAULT_NODES)
         self._node_status: dict[str, str] = {n: "active" for n in self._nodes}
 

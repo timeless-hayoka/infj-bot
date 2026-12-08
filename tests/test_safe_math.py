@@ -23,13 +23,8 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-from pathlib import Path
 
-# Point at your real module location
-CORE_DIR = str(Path(__file__).parent.parent / "core")
-sys.path.insert(0, CORE_DIR)
-
-import safe_math
+from drift.core import safe_math
 
 safe_math.SYMBOLIC_TIMEOUT_S = 0.3  # fast-fail for the test process only
 
@@ -42,8 +37,8 @@ _pass = _fail = 0
 def _isolated_compute(expr: str) -> dict:
     """Run compute() in a fresh subprocess so threads never accumulate."""
     script = (
-        f"import sys; sys.path.insert(0, {CORE_DIR!r}); "
-        f"import safe_math, json; safe_math.SYMBOLIC_TIMEOUT_S=0.3; "
+        "import json; from drift.core import safe_math; "
+        "safe_math.SYMBOLIC_TIMEOUT_S=0.3; "
         f"print(json.dumps(safe_math.compute({expr!r})))"
     )
     try:

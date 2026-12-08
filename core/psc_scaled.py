@@ -131,7 +131,7 @@ def _batch_linear_predict(
     history_matrix: shape (T, D) — T timesteps, D dimensions
     Returns: (predictions[D], r2[D])
     """
-    T, D = history_matrix.shape
+    T, _D = history_matrix.shape
     x = np.arange(T, dtype=np.float64)
     xm = x.mean()
     ym = history_matrix.mean(axis=0)  # (D,)
@@ -161,7 +161,7 @@ def _batch_ewma_predict(
     alphas: shape (D,)
     Returns: (predictions[D], slope_confidence[D])
     """
-    T, D = history_matrix.shape
+    T, _D = history_matrix.shape
     idx = np.arange(T, dtype=np.float64)
 
     # Weight matrix: (T, D) — each column has its own alpha decay
@@ -201,7 +201,7 @@ def _batch_residual_confidence(
 
     Returns: confidence[D] in [0, 1]
     """
-    T, D = history_matrix.shape
+    T, _D = history_matrix.shape
 
     # Disagreement between EWMA and linear (0 = agree, 1 = maximally disagree)
     disagreement = np.abs(ewma_preds - linear_preds)  # (D,) in [0, 1]
@@ -401,7 +401,7 @@ class PSCBatchEngine:
         H = np.stack(
             [h[-min_len:].astype(np.float64) for h in histories], axis=1
         )  # (T, D)
-        T, D = H.shape
+        _T, D = H.shape
 
         # 1. Continuous chaos score
         chaos = _batch_chaos_score(H)  # (D,)
@@ -515,13 +515,13 @@ def dmu_weighted_score(
 # ══════════════════════════════════════════════════════════════════════════════
 
 
-def benchmark_scale(
-    dim_counts: list[int] = [16, 50, 100, 200, 500], n_cycles: int = 1000
-) -> dict:
+def benchmark_scale(dim_counts: list[int] | None = None, n_cycles: int = 1000) -> dict:
     """
     Measures throughput (cycles/sec) and latency (µs/cycle) at different scale points.
     Run this on the OmniSlim to get real numbers before committing to production cadence.
     """
+    if dim_counts is None:
+        dim_counts = [16, 50, 100, 200, 500]
     results = {}
     rng = np.random.default_rng(0)
 

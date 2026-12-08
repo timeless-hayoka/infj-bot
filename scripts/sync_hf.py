@@ -57,9 +57,7 @@ def _should_skip(path: str) -> bool:
         return True
     if any(name.endswith(suffix) for suffix in SKIP_SUFFIXES):
         return True
-    if any(name.startswith(prefix) for prefix in SKIP_PREFIXES):
-        return True
-    return False
+    return any(name.startswith(prefix) for prefix in SKIP_PREFIXES)
 
 
 def _run(cmd: list[str], check: bool = True) -> str:

@@ -8,6 +8,7 @@ from drift.core.config import DATA_DIR
 from drift.core.local_llm import OllamaBridge
 
 logging.basicConfig(level=logging.INFO, format="[*] %(message)s")
+logger = logging.getLogger(__name__)
 
 BEING_DB = DATA_DIR / "being.db"
 NEXUS_DB = DATA_DIR / "nexus.db"
@@ -90,7 +91,7 @@ JSON Output:"""
             cleaned = response.strip().replace("```json", "").replace("```", "")
             return json.loads(cleaned)
         except Exception as e:
-            logging.error(f"LLM Classification failed: {e}")
+            logger.error(f"LLM Classification failed: {e}")
             return []
 
     def commit_and_archive(self, raw_logs: list, new_knowledge: list):
@@ -114,7 +115,7 @@ JSON Output:"""
                             now,
                         ),
                     )
-                    logging.info(
+                    logger.info(
                         f"[+] New Schema: [{item['category']}] {item['content']}"
                     )
                 except sqlite3.IntegrityError:
@@ -128,7 +129,7 @@ JSON Output:"""
                     """,
                         (now, item["content"]),
                     )
-                    logging.info(f"[*] Reinforced: {item['content']}")
+                    logger.info(f"[*] Reinforced: {item['content']}")
 
         # 2. Move to Cold Storage
         with sqlite3.connect(ARCHIVE_DB) as conn:
@@ -149,22 +150,22 @@ JSON Output:"""
                 ids_to_delete,
             )
 
-        logging.info(f"[+] Consolidated and archived {len(raw_logs)} raw thoughts.")
+        logger.info(f"[+] Consolidated and archived {len(raw_logs)} raw thoughts.")
 
     def run(self):
-        logging.info("Starting Memory Consolidation...")
+        logger.info("Starting Memory Consolidation...")
         logs = self.fetch_stale_logs()
         if not logs:
-            logging.info("No stale logs found. Sleep cycle optimal.")
+            logger.info("No stale logs found. Sleep cycle optimal.")
             return
 
-        logging.info(f"Found {len(logs)} stale logs. Analyzing...")
+        logger.info(f"Found {len(logs)} stale logs. Analyzing...")
         knowledge = self.classify_logs(logs)
 
         if knowledge:
             self.commit_and_archive(logs, knowledge)
         else:
-            logging.warning(
+            logger.warning(
                 "No durable knowledge extracted. Logs retained for next cycle."
             )
 

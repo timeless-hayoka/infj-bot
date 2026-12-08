@@ -74,8 +74,8 @@ class HardenedJsonlLogger:
         with self._lock:
             if not self._check_quota():
                 return False
-            self._rotate_if_needed()
             try:
+                self._rotate_if_needed()
                 self.path.parent.mkdir(parents=True, exist_ok=True)
                 # "ab" => O_APPEND on POSIX. For small lines (< PIPE_BUF,
                 # typically 4 kB) the write is atomic even across processes.
@@ -128,8 +128,9 @@ class HardenedJsonlLogger:
                 with open(oldest, "rb") as f_in, gzip.open(gz_path, "wb") as f_out:
                     shutil.copyfileobj(f_in, f_out)
                 oldest.unlink()
-            except Exception:
-                pass
+            except OSError:
+                # Compression is best-effort: the source backup is retained.
+                return
 
     def _backup_path(self, n: int) -> Path:
         return self.path.with_suffix(f".jsonl.{n}")
@@ -169,12 +170,14 @@ class HardenedJsonlLogger:
                             obj = json.loads(line)
                         except (ValueError, RecursionError):
                             continue
+                        if not isinstance(obj, dict):
+                            continue
                         if since is not None:
                             ts = obj.get("timestamp") or obj.get("ts") or ""
                             if isinstance(ts, str) and ts < since:
                                 continue
                         yield obj
-            except Exception:
+            except OSError:
                 continue
 
     def write_raw(self, line: str) -> bool:
@@ -189,8 +192,8 @@ class HardenedJsonlLogger:
         with self._lock:
             if not self._check_quota():
                 return False
-            self._rotate_if_needed()
             try:
+                self._rotate_if_needed()
                 self.path.parent.mkdir(parents=True, exist_ok=True)
                 with open(self.path, "ab") as fh:
                     fh.write(payload)
