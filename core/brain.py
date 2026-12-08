@@ -170,11 +170,11 @@ fully supported, repeat it exactly.
 
 class DriftBrain(_BrainGenerationMixin):
     @staticmethod
-    def _evidence_critic_prompt(user_request, assembled_prompt, draft):
+    def _evidence_critic_prompt(user_request, turn_context, draft):
         start = "<retrieved_memory_evidence>"
         end = "</retrieved_memory_evidence>"
-        if start in assembled_prompt and end in assembled_prompt:
-            evidence = assembled_prompt.split(start, 1)[1].split(end, 1)[0].strip()
+        if start in turn_context and end in turn_context:
+            evidence = turn_context.split(start, 1)[1].split(end, 1)[0].strip()
         else:
             evidence = (
                 "No retrieved project evidence was included in the primary prompt."
@@ -242,6 +242,12 @@ class DriftBrain(_BrainGenerationMixin):
             self.logger.addHandler(handler)
         self.logger.setLevel(logging.INFO)
 
+        if generation_governor is not None:
+            self.sdk = "local-evaluation"
+            self.client = self.primary_model = self.critic_model = self.chat = None
+            self._governor = generation_governor
+            return
+
         # Fast-path: prefer a local bridge if configured and available (lowest latency)
         if (
             self._prefer_local
@@ -297,13 +303,7 @@ class DriftBrain(_BrainGenerationMixin):
             self.critic_model = None
             self.chat = None
 
-        if generation_governor is None:
-            self.init_governor()
-        else:
-            # Explicit dependency injection for isolated local evaluation. The
-            # supplied governor performs real inference without remote fallbacks.
-            self.sdk = "local-evaluation"
-            self._governor = generation_governor
+        self.init_governor()
 
     # ----------------- Scope management -----------------
     def set_scope(self, scope: str | None):
@@ -861,7 +861,7 @@ class DriftBrain(_BrainGenerationMixin):
             reviewed = self._generate(
                 self.critic_model_name,
                 CRITIC_SYSTEM_PROMPT,
-                self._evidence_critic_prompt(user_input, full_prompt, primary_text),
+                self._evidence_critic_prompt(user_input, user_input, primary_text),
             )
             return self._check_grounded_response(reviewed)
         except Exception as exc:
@@ -1171,7 +1171,7 @@ class DriftBrain(_BrainGenerationMixin):
                 self._generate(
                     self.critic_model_name,
                     CRITIC_SYSTEM_PROMPT,
-                    self._evidence_critic_prompt(user_input, full_prompt, primary_text),
+                    self._evidence_critic_prompt(user_input, user_input, primary_text),
                 )
             except Exception:
                 logging.getLogger(__name__).debug(

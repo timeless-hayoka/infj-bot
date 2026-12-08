@@ -12,6 +12,7 @@ import os
 import sqlite3
 import sys
 import tempfile
+from contextlib import closing
 from pathlib import Path
 
 try:
@@ -48,7 +49,10 @@ def migrate_legacy_sqlite_database(
     os.close(descriptor)
     temporary = Path(temporary_name)
     try:
-        with sqlite3.connect(legacy) as source, sqlite3.connect(temporary) as target:
+        with (
+            closing(sqlite3.connect(legacy)) as source,
+            closing(sqlite3.connect(temporary)) as target,
+        ):
             source.backup(target)
         try:
             os.link(temporary, canonical)
