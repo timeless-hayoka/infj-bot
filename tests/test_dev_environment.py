@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_repository_metadata_consistently_declares_proprietary_license() -> None:
+def test_repository_metadata_consistently_declares_apache_license() -> None:
     python_metadata = tomllib.loads(
         (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     )["project"]
@@ -19,12 +19,12 @@ def test_repository_metadata_consistently_declares_proprietary_license() -> None
     license_notice = (ROOT / "LICENSE").read_text(encoding="utf-8")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
 
-    assert python_metadata["license"] == "LicenseRef-Proprietary"
-    assert npm_metadata["license"] == "UNLICENSED"
+    assert python_metadata["license"] == "Apache-2.0"
+    assert npm_metadata["license"] == "Apache-2.0"
     assert npm_metadata["private"] is True
-    assert npm_lock_metadata["license"] == "UNLICENSED"
-    assert "PROPRIETARY LICENSE NOTICE" in license_notice
-    assert "Proprietary / all rights reserved" in readme
+    assert npm_lock_metadata["license"] == "Apache-2.0"
+    assert "Apache License" in license_notice
+    assert "Licensed under Apache 2.0" in readme
 
 
 def _normalized_requirement_name(requirement: str) -> str:
