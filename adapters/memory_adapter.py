@@ -1,26 +1,73 @@
-"""
-Phase 1 Adapter: Memory (Compatibility Spine)
-Provides a unified interface for drift, core, and hive memory.
-"""
+"""Read-only memory adapter with explicit runtime dependency binding."""
 
-from drift.hive_mind import shared_memory as hive_memory
+import logging
+import re
 
-from drift import memory as infj_memory
-from drift.core import memory as core_memory
+logger = logging.getLogger(__name__)
 
 
 class MemoryAdapter:
-    def __init__(self):
-        self.working = infj_memory
-        self.semantic = core_memory
-        self.shared = hive_memory
+    """Bind existing runtime instances; never initialize a second memory store.
 
-    def query_all(self, text: str):
-        # Placeholder for unified search across layers
+    shared_search must be a caller-authorized, scope-bound retrieval function.
+    Unbound layers fail closed rather than searching another user's memory.
+    """
+
+    def __init__(self, working=None, semantic=None, shared_search=None):
+        self.working = working
+        self.semantic = semantic
+        self.shared = shared_search
+
+    @staticmethod
+    def _layer(search):
+        if search is None:
+            return {"status": "unavailable", "records": []}
+        try:
+            return {"status": "ok", "records": list(search())}
+        except Exception:  # noqa: BLE001
+            logger.warning("Memory layer retrieval failed")
+            return {"status": "error", "records": []}
+
+    def _working_search(self, query, limit):
+        words = set(re.findall(r"\w+", query.casefold()))
+        matches = []
+        for item in reversed(tuple(self.working.working_memory)):
+            if isinstance(item, str):
+                overlap = words.intersection(re.findall(r"\w+", item.casefold()))
+                if overlap:
+                    matches.append((len(overlap), item))
+        matches.sort(key=lambda pair: pair[0], reverse=True)
+        return [item for _, item in matches[:limit]]
+
+    def _semantic_search(self, query, limit):
+        manager = getattr(self.semantic, "unified_manager", self.semantic)
+        for entry in manager.recall_sync(query, limit=limit):
+            metadata = entry.metadata
+            if any(metadata.get(key) for key in ("superseded", "revoked", "deleted")):
+                continue
+            yield {
+                "id": entry.unified_id,
+                "content": entry.event.content,
+                "metadata": dict(metadata),
+                "score": entry.score,
+            }
+
+    def query_all(self, text: str, limit: int = 5):
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("text must be a nonempty string")
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError("limit must be an integer between 1 and 100")
+        query = text.strip()
         return {
-            "working": "Not implemented",
-            "semantic": "Not implemented",
-            "shared": "Not implemented",
+            "working": self._layer(
+                None if self.working is None else lambda: self._working_search(query, limit)
+            ),
+            "semantic": self._layer(
+                None if self.semantic is None else lambda: self._semantic_search(query, limit)
+            ),
+            "shared": self._layer(
+                None if self.shared is None else lambda: self.shared(query, limit)
+            ),
         }
 
 
