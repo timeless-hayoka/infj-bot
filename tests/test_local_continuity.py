@@ -32,6 +32,11 @@ class LocalContinuityTests(unittest.TestCase):
         ):
             self.assertFalse(local.grade(answer, harness.EXPECTED)["valid_json"])
 
+    def test_duplicate_fields_are_rejected_in_raw_and_fenced_answers(self):
+        raw = json.dumps(harness.EXPECTED)[:-1] + ', "day": "thursday"}'
+        for answer in (raw, f"```json\n{raw}\n```"):
+            self.assertFalse(local.grade(answer, harness.EXPECTED)["valid_json"])
+
     def test_semantically_equivalent_alder_labels_are_correct(self):
         answer = dict(
             harness.EXPECTED,
@@ -239,6 +244,10 @@ class LocalContinuityTests(unittest.TestCase):
         changed = copy.deepcopy(results)
         changed["on"]["live_calls"][0]["request"]["options"]["num_predict"] = 123
         with self.assertRaises(AssertionError):
+            local.verify_pair(changed, scenario)
+        changed = copy.deepcopy(results)
+        changed["off"]["live_calls"][-1]["digest"] = None
+        with self.assertRaisesRegex(AssertionError, "model identity"):
             local.verify_pair(changed, scenario)
 
     def test_rescore_reads_raw_answers(self):

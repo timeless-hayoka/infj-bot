@@ -260,8 +260,10 @@ def worker(phase, local_config):
             for label, message in SETUP:
                 # A separate mode gives the distractor its own DMU category.
                 mode = "quiet" if label == "distractor" else "companion"
+                previous_calls = len(live_calls)
                 answer = ask(message, save=True, mode=mode)
-                assert answer and live_calls
+                if not answer or len(live_calls) <= previous_calls:
+                    raise RuntimeError(f"Setup turn {label} did not perform generation")
             # Seed structured state through its normal writer, independently of recall.
             being.state.focus = FOCUS
             body.state.heartbeat_rate = 93

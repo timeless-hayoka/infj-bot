@@ -117,6 +117,15 @@ ABSTENTIONS = {
 }
 
 
+def _unique_answer_fields(items):
+    fields = {}
+    for key, value in items:
+        if key in fields:
+            raise ValueError(f"Duplicate answer field: {key}")
+        fields[key] = value
+    return fields
+
+
 def decode_answer(response):
     """Read one complete JSON object, optionally in a single markdown fence.
 
@@ -124,7 +133,7 @@ def decode_answer(response):
     raw-format compliance flag separately from factual answer content.
     """
     try:
-        return json.loads(response), True
+        return json.loads(response, object_pairs_hook=_unique_answer_fields), True
     except json.JSONDecodeError:
         wrapper = re.fullmatch(
             r"\s*```(?:json)?\s*\n?(.*?)\n?```\s*",
@@ -133,7 +142,9 @@ def decode_answer(response):
         )
         if wrapper is None:
             raise
-        return json.loads(wrapper.group(1)), False
+        return json.loads(
+            wrapper.group(1), object_pairs_hook=_unique_answer_fields
+        ), False
 
 
 def normalize_field(key, value):
@@ -534,7 +545,7 @@ class GeminiProvider(OllamaProvider):
             "response": text,
             "request": payload,
             "raw": raw,
-            "digest": raw.get("model_version") or c["digest"],
+            "digest": raw.get("model_version"),
             "system_sha256": hashlib.sha256(system.encode()).hexdigest(),
         }
 
@@ -946,7 +957,15 @@ def verify_pair(results, scenario):
         on_call["system_sha256"] == off_call["system_sha256"],
         "primary system prompts differ",
     )
-    verify(on_call["digest"] == off_call["digest"], "primary model digests differ")
+    model_digests = {
+        call.get("digest")
+        for result in results.values()
+        for call in result["live_calls"]
+    }
+    verify(
+        len(model_digests) == 1 and all(model_digests),
+        "provider model identity is missing or changed across calls",
+    )
 
     def retrieved_evidence(call):
         user = next(
