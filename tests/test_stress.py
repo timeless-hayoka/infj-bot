@@ -23,7 +23,7 @@ pytestmark = pytest.mark.stress
 from drift.core.being import Being
 from drift.core.cognitive_architecture import CycleContext
 from drift.core.cognitive_orchestrator import CognitiveOrchestrator
-from drift.core.embeddings import SemanticEmbeddingFunction
+from drift.core.embeddings import get_default_embedding_function
 from drift.core.memory import DriftMemory
 from drift.core.plugins.humanity import HumanityEngine
 from drift.core.plugins.physics import PhysicsEngine
@@ -462,7 +462,7 @@ class TestDeterminism:
     """Ensure same inputs produce same outputs where expected."""
 
     def test_same_input_same_embedding(self):
-        emb_fn = SemanticEmbeddingFunction()
+        emb_fn = get_default_embedding_function()
         text = "The quick brown fox"
         e1 = emb_fn.embed_one(text)
         e2 = emb_fn.embed_one(text)
