@@ -60,10 +60,14 @@ class MemoryAdapter:
         query = text.strip()
         return {
             "working": self._layer(
-                None if self.working is None else lambda: self._working_search(query, limit)
+                None
+                if self.working is None
+                else lambda: self._working_search(query, limit)
             ),
             "semantic": self._layer(
-                None if self.semantic is None else lambda: self._semantic_search(query, limit)
+                None
+                if self.semantic is None
+                else lambda: self._semantic_search(query, limit)
             ),
             "shared": self._layer(
                 None if self.shared is None else lambda: self.shared(query, limit)
