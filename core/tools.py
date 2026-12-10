@@ -10,6 +10,7 @@ import sys
 import tempfile
 from collections.abc import Callable
 from datetime import datetime
+from hashlib import sha256
 from ipaddress import ip_address
 from pathlib import Path
 from typing import Any, Optional
@@ -29,6 +30,9 @@ MAX_FILE_READ_BYTES = 1_048_576  # 1 MB
 MAX_FILE_WRITE_BYTES = 1_048_576  # 1 MB
 MAX_COMMAND_CHARS = 2_000
 MAX_TIMEOUT_SECONDS = 120
+FILE_ACTION_TOOLS = frozenset(
+    {"read_file", "list_directory", "write_file", "get_datetime"}
+)
 SHELL_TIMEOUT = 30
 PYTHON_TIMEOUT = 15
 NUCLEI_TIMEOUT = 300
@@ -242,6 +246,10 @@ def tool_read_file(path: str, offset: int = 0, max_lines: int = 200) -> str:
         return f"[error reading file: {exc}]"
 
 
+def file_action_mode() -> bool:
+    return os.environ.get("DRIFT_FILE_ACTION_MODE") == "1"
+
+
 def tool_write_file(path: str, content: str) -> str:
     """Write content to a file explicitly authorized by the runtime operator."""
     target = _resolve_path(path)
@@ -255,6 +263,11 @@ def tool_write_file(path: str, content: str) -> str:
             return "[error: invalid file write allowlist; expected absolute paths]"
         if target not in {Path(item).resolve() for item in allowed}:
             return "[error: file write permission not granted by the runtime operator]"
+        if file_action_mode():
+            approvals = json.loads(os.environ.get("DRIFT_FILE_WRITE_APPROVALS", "{}"))
+            digest = sha256(content.encode("utf-8")).hexdigest()
+            if not isinstance(approvals, dict) or approvals.get(str(target)) != digest:
+                return "[error: the runtime operator did not approve these exact file contents]"
     except (ValueError, OSError, RuntimeError):
         return "[error: invalid file write allowlist; expected absolute paths]"
     try:
@@ -1276,6 +1289,8 @@ def build_tool_prompt() -> str:
         "",
     ]
     for name, schema in TOOL_SCHEMAS.items():
+        if file_action_mode() and name not in FILE_ACTION_TOOLS:
+            continue
         params = ", ".join(schema["required"]) if schema["required"] else "none"
         lines.append(f"- {name}: {schema['description']} (required params: {params})")
     lines.append("")
@@ -1292,10 +1307,18 @@ def execute_tool_call(raw_json: str) -> str:
         payload = json.loads(raw_json)
     except json.JSONDecodeError as exc:
         return f"[error: invalid tool JSON: {exc}]"
+    if not isinstance(payload, dict):
+        return "[error: a tool call must be a JSON object]"
     name = payload.get("name")
     arguments = payload.get("arguments", {})
-    if name not in TOOL_REGISTRY:
+    if not isinstance(name, str) or name not in TOOL_REGISTRY:
         return f"[error: unknown tool '{name}']"
+    if not isinstance(arguments, dict):
+        return "[error: tool arguments must be a JSON object]"
+    if file_action_mode() and name not in FILE_ACTION_TOOLS:
+        result = f"[error: {name} is disabled in file-action mode]"
+        _audit_tool_call(name, arguments, result)
+        return result
     func = TOOL_REGISTRY[name]
     try:
         result = func(**arguments)

@@ -94,6 +94,7 @@ from drift.core.tools import (
     build_tool_prompt,
     execute_tool_call,
     extract_tool_calls,
+    file_action_mode,
 )
 from drift.core.types import SecurityScanResult
 
@@ -966,6 +967,20 @@ class DriftBrain(_BrainGenerationMixin):
     # Agent turn with tools
     # ------------------------------------------------------------------
 
+    def _file_action_turn(self, user_input):
+        """Propose one action and return the dispatcher's actual result."""
+        proposal = self._generate(
+            self.primary_model_name,
+            self.get_system_instruction(user_input),
+            f"{build_tool_prompt()}\n\nUser:\n{user_input}",
+            max_tokens=512,
+            temperature=0,
+        )
+        calls = extract_tool_calls(proposal)
+        if len(calls) != 1:
+            return "[error: expected one tool call; no action was taken]"
+        return execute_tool_call(json.dumps(calls[0]))
+
     def agent_turn(
         self,
         user_input,
@@ -983,6 +998,9 @@ class DriftBrain(_BrainGenerationMixin):
         if sec.warn:
             self.logger.info("Security warning (agent turn): %s", sec.to_dict())
             user_input = sec.sanitized_input or user_input
+
+        if file_action_mode():
+            return self._file_action_turn(user_input)
 
         provider = (
             "ollama"
@@ -1019,6 +1037,7 @@ class DriftBrain(_BrainGenerationMixin):
         gate_applied = gate_result.gate_applied
 
         primary_text = ""
+        tool_results = ""
         try:
             while iteration < max_iterations:
                 iteration += 1
@@ -1106,6 +1125,8 @@ class DriftBrain(_BrainGenerationMixin):
                     f"{tool_results}\n\n"
                     f"Now answer the user's original request:\n{user_input}"
                 )
+            if not primary_text.strip() and tool_results:
+                primary_text = tool_results
             # DRIFT V2 — math critic enforcement
             # Tool result always wins over model arithmetic.
             grounded_math = active_grounded_math_var.get()
@@ -1295,6 +1316,9 @@ class DriftBrain(_BrainGenerationMixin):
                 user_input, raw_user_input=raw_user_input, mode=mode
             )
             return
+        if file_action_mode():
+            yield self.agent_turn(user_input, raw_user_input=raw_user_input, mode=mode)
+            return
         sec = self._enhanced_security_check(user_input, raw_user_input, mode=mode)
         if sec.blocked:
             yield sec.refusal_message or "I can't process that request."
@@ -1423,7 +1447,8 @@ class DriftBrain(_BrainGenerationMixin):
                     f"Now answer the user's original request:\n{user_input}"
                 )
             else:
-                primary_text = response_text
+                if max_iterations > 0:
+                    primary_text = tool_results
 
             checked = self._check_grounded_response(primary_text)
             if checked != primary_text:
