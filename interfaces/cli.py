@@ -87,6 +87,12 @@ def cmd_ask(args):
         print('Give me something to ask. Example: drift ask "What happened in PR #61?"')
         return 2
 
+    if getattr(args, "current", False):
+        from drift.core.current_evidence import current_fact
+
+        print(json.dumps(current_fact(prompt), ensure_ascii=False))
+        return 0
+
     if not getattr(args, "generate", False) or re.search(
         r"\b(?:saved memory only|(?:from|using) (?:(?:my|our|your) )?saved memory"
         r"|what do you remember)\b",
@@ -1593,6 +1599,17 @@ def cmd_trinity_demo(args):
     return 0
 
 
+def cmd_memory_record_fact(args):
+    from drift.core.current_evidence import record_fact
+
+    try:
+        record_fact(args.key, args.value, args.revision, args.source)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    return 0
+
+
 def cmd_memory_recall(args):
     query = " ".join(args.query).strip()
     if not query or not 1 <= args.limit <= 25:
@@ -1697,6 +1714,9 @@ def build_parser():
         help="Do not save this one-shot exchange to memory/history.",
     )
     answer_mode = ask.add_mutually_exclusive_group()
+    answer_mode.add_argument(
+        "--current", action="store_true", help="Answer from a versioned fact key."
+    )
     answer_mode.add_argument(
         "--memory-only",
         action="store_true",
@@ -1836,6 +1856,14 @@ def build_parser():
     memory_recall.add_argument("query", nargs="+")
     memory_recall.add_argument("--limit", type=int, default=3)
     memory_recall.set_defaults(func=cmd_memory_recall)
+    memory_record = memory_sub.add_parser(
+        "record-fact", help="Record a sourced version of a fact."
+    )
+    memory_record.add_argument("key")
+    memory_record.add_argument("value")
+    memory_record.add_argument("--revision", required=True, type=int)
+    memory_record.add_argument("--source", required=True)
+    memory_record.set_defaults(func=cmd_memory_record_fact)
     memory_consolidate = memory_sub.add_parser(
         "consolidate",
         help="Merge duplicates and prune low-salience episodic memories.",
