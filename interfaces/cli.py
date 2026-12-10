@@ -1616,7 +1616,9 @@ def ranked_memory_records(query, limit, *, event_type=None):
     finally:
         retrieved_memory_keys_var.reset(token)
 
-    records = memory.unified_manager.get_contents_by_id(record_ids, event_type=event_type)
+    records = memory.unified_manager.get_contents_by_id(
+        record_ids, event_type=event_type
+    )
     return [{"id": key, "text": records[key]} for key in record_ids if key in records]
 
 
