@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from datetime import datetime, timedelta
+from hashlib import sha256
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -354,6 +355,28 @@ class TestTools(unittest.TestCase):
             result = tool_write_file(str(target), "replacement")
         self.assertIn("permission not granted", result)
         self.assertEqual(target.read_text(), "test content")
+
+    def test_file_action_mode_enforces_exact_content_and_blocks_execution(self):
+        target = self.tmp_home / "README.md"
+        content = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
+        env = {
+            "DRIFT_FILE_ACTION_MODE": "1",
+            "DRIFT_FILE_WRITE_ALLOWLIST": json.dumps([str(target)]),
+            "DRIFT_FILE_WRITE_APPROVALS": json.dumps(
+                {str(target): sha256(content.encode("utf-8")).hexdigest()}
+            ),
+        }
+        with patch.dict("os.environ", env):
+            self.assertIn(
+                "did not approve", tool_write_file(str(target), content + "\n")
+            )
+            self.assertFalse(target.exists())
+            self.assertIn("[ok:", tool_write_file(str(target), content))
+            self.assertEqual(target.read_text(encoding="utf-8"), content)
+            rejected = execute_tool_call(
+                json.dumps({"name": "shell", "arguments": {"command": "pwd"}})
+            )
+            self.assertIn("disabled in file-action mode", rejected)
 
     def test_list_directory(self):
         (self.tmp_home / "a.txt").touch()

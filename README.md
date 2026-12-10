@@ -232,6 +232,13 @@ runtime environment. Set it to a JSON array of exact absolute file paths.
 Remove a path from the deployment configuration and restart DRIFT to revoke
 that grant. The allowlist applies to the `write_file` tool.
 
+For a restricted agent session, set `DRIFT_FILE_ACTION_MODE=1`. This mode
+allows one tool call per turn and displays the tool result directly. Shell,
+terminal, Python, and other execution tools are disabled at dispatch. To
+permit a write, also set `DRIFT_FILE_WRITE_APPROVALS` to a JSON object mapping
+each approved absolute path to the SHA-256 of its approved UTF-8 contents.
+Both the path and the content must match the operator's configuration.
+
 ---
 
 ## Commands
