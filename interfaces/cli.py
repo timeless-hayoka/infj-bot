@@ -1587,6 +1587,33 @@ def cmd_trinity_demo(args):
     return 0
 
 
+def cmd_memory_recall(args):
+    from drift.core.causal_wiring import retrieved_memory_keys_var
+    from drift.core.memory import DriftMemory
+
+    query = " ".join(args.query).strip()
+    if not query or not 1 <= args.limit <= 25:
+        print("Provide a recall query and a --limit between 1 and 25.", file=sys.stderr)
+        return 2
+
+    memory = DriftMemory()
+    token = retrieved_memory_keys_var.set(())
+    try:
+        memory.retrieve_context_ranked(query, n_results=args.limit)
+        record_ids = list(retrieved_memory_keys_var.get())
+    finally:
+        retrieved_memory_keys_var.reset(token)
+
+    records = memory.unified_manager.get_contents_by_id(record_ids)
+    print(
+        json.dumps(
+            [{"id": key, "text": records[key]} for key in record_ids if key in records],
+            ensure_ascii=False,
+        )
+    )
+    return 0
+
+
 def cmd_memory_consolidate(args):
     from core.memory_scheduler import run_memory_consolidation_sync
 
@@ -1753,8 +1780,14 @@ def build_parser():
     )
     doctor.set_defaults(func=cmd_doctor)
 
-    memory = sub.add_parser("memory", help="Unified memory spine maintenance.")
+    memory = sub.add_parser("memory", help="Recall and maintain saved memory.")
     memory_sub = memory.add_subparsers(dest="memory_command")
+    memory_recall = memory_sub.add_parser(
+        "recall", help="Print exact ranked memory records as JSON without generation."
+    )
+    memory_recall.add_argument("query", nargs="+")
+    memory_recall.add_argument("--limit", type=int, default=3)
+    memory_recall.set_defaults(func=cmd_memory_recall)
     memory_consolidate = memory_sub.add_parser(
         "consolidate",
         help="Merge duplicates and prune low-salience episodic memories.",
