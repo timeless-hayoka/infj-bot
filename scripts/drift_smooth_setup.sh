@@ -81,6 +81,6 @@ if [[ -n "$API_PID" ]]; then
 fi
 
 echo
-ok "Done. Start chat:  cd $ROOT && ./scripts/drift ask 'hello'"
+ok "Done. Start chat:  cd $ROOT && ./scripts/drift chat"
 echo "  Or web UI:       ./scripts/drift web"
 echo "  Verify Ollama:   ollama run qwen2.5:1.5b 'say hi in one line'"

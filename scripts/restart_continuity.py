@@ -162,7 +162,7 @@ def worker(phase):
 
     def ask(message, save, mode="companion"):
         args = argparse.Namespace(
-            prompt=[message], mode=mode, no_tools=True, no_save=not save
+            prompt=[message], mode=mode, no_tools=True, no_save=not save, generate=True
         )
         stdout = io.StringIO()
         with contextlib.redirect_stdout(stdout):
