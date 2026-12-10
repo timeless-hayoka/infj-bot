@@ -236,6 +236,11 @@ python interfaces/web_app.py
 the subject to match its exact wording. For open-ended writing or explanation,
 use `drift ask --generate --no-tools "Explain eventual consistency"`.
 
+The `write_file` agent tool requires `DRIFT_FILE_WRITE_ALLOWLIST` in the
+runtime environment. Set it to a JSON array of exact absolute file paths.
+Remove a path from the deployment configuration and restart DRIFT to revoke
+that grant. The allowlist applies to the `write_file` tool.
+
 | Command | What it does |
 |---------|-------------|
 | `/mode companion\|engineer\|critic\|coach\|clarity\|researcher\|bughunter\|quiet\|drift` | Switch persona mode |

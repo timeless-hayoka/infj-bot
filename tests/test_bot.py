@@ -344,8 +344,15 @@ class TestTools(unittest.TestCase):
 
     def test_write_and_read(self):
         target = self.tmp_home / "test_write.txt"
-        result = tool_write_file(str(target), "test content")
+        with patch.dict(
+            "os.environ", {"DRIFT_FILE_WRITE_ALLOWLIST": json.dumps([str(target)])}
+        ):
+            result = tool_write_file(str(target), "test content")
         self.assertIn("wrote", result)
+        self.assertEqual(target.read_text(), "test content")
+        with patch.dict("os.environ", {"DRIFT_FILE_WRITE_ALLOWLIST": "[]"}):
+            result = tool_write_file(str(target), "replacement")
+        self.assertIn("permission not granted", result)
         self.assertEqual(target.read_text(), "test content")
 
     def test_list_directory(self):
