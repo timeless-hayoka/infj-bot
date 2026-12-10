@@ -236,6 +236,12 @@ python interfaces/web_app.py
 the subject to match its exact wording. For open-ended writing or explanation,
 use `drift ask --generate --no-tools "Explain eventual consistency"`.
 
+To answer directly from a versioned fact, record it with
+`drift memory record-fact <key> <value> --revision <number> --source <url>`
+and read it with `drift ask --current <key>`. Use a higher revision for a
+newer source update. A missing fact or disagreement at the highest revision
+returns `unknown`. Answers include the source URL and record ID.
+
 | Command | What it does |
 |---------|-------------|
 | `/mode companion\|engineer\|critic\|coach\|clarity\|researcher\|bughunter\|quiet\|drift` | Switch persona mode |
