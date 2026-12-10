@@ -5,6 +5,7 @@ import importlib.util
 import json
 import logging
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -81,14 +82,6 @@ def cmd_tui(_args):
 
 
 def cmd_ask(args):
-    from drift.core.brain import DriftBrain
-    from drift.core.commands import BotState
-    from drift.core.history import ChatHistory
-    from drift.core.memory import DriftMemory
-    from drift.core.plugins.documents import DocumentStore
-    from drift.core.plugins.goals import GoalsDB
-    from drift.core.prompt_builder import build_chat_prompt
-
     prompt = " ".join(args.prompt).strip()
     if not prompt:
         print(
@@ -96,7 +89,22 @@ def cmd_ask(args):
         )
         return 2
 
+    if getattr(args, "memory_only", False) or re.search(
+        r"\b(?:saved memory only|(?:from|using) (?:(?:my|our|your) )?saved memory"
+        r"|what do you remember)\b",
+        prompt,
+        re.IGNORECASE,
+    ):
+        return print_saved_evidence(prompt)
+
+    from drift.core.brain import DriftBrain
+    from drift.core.commands import BotState
     from drift.core.config import DEFAULT_AUTHORIZED_TARGETS
+    from drift.core.history import ChatHistory
+    from drift.core.memory import DriftMemory
+    from drift.core.plugins.documents import DocumentStore
+    from drift.core.plugins.goals import GoalsDB
+    from drift.core.prompt_builder import build_chat_prompt
 
     state = BotState(
         mode=args.mode,
@@ -1588,29 +1596,48 @@ def cmd_trinity_demo(args):
 
 
 def cmd_memory_recall(args):
-    from drift.core.causal_wiring import retrieved_memory_keys_var
-    from drift.core.memory import DriftMemory
-
     query = " ".join(args.query).strip()
     if not query or not 1 <= args.limit <= 25:
         print("Provide a recall query and a --limit between 1 and 25.", file=sys.stderr)
         return 2
+    print(json.dumps(ranked_memory_records(query, args.limit), ensure_ascii=False))
+    return 0
+
+
+def ranked_memory_records(query, limit, *, event_type=None):
+    from drift.core.causal_wiring import retrieved_memory_keys_var
+    from drift.core.memory import DriftMemory
 
     memory = DriftMemory()
     token = retrieved_memory_keys_var.set(())
     try:
-        memory.retrieve_context_ranked(query, n_results=args.limit)
+        memory.retrieve_context_ranked(query, n_results=limit)
         record_ids = list(retrieved_memory_keys_var.get())
     finally:
         retrieved_memory_keys_var.reset(token)
 
-    records = memory.unified_manager.get_contents_by_id(record_ids)
-    print(
-        json.dumps(
-            [{"id": key, "text": records[key]} for key in record_ids if key in records],
-            ensure_ascii=False,
-        )
-    )
+    records = memory.unified_manager.get_contents_by_id(record_ids, event_type=event_type)
+    return [{"id": key, "text": records[key]} for key in record_ids if key in records]
+
+
+def print_saved_evidence(query):
+    # Match explicit issue numbers so a nearby record cannot stand in for the requested one.
+    reference_pattern = r"(?<!\w)#\d+\b|(?<![\w./-])[\w.-]+/[\w.-]+(?![\w./-])"
+    references = set(re.findall(reference_pattern, query.casefold()))
+    evidence = []
+    for record in ranked_memory_records(query, 10, event_type="interaction"):
+        saved_text, separator, _ = record["text"].partition("\nBot: ")
+        if not separator or not saved_text.startswith("user: "):
+            continue
+        statement = saved_text.removeprefix("user: ")
+        statement_references = re.findall(reference_pattern, statement.casefold())
+        if statement.strip() and references.issubset(statement_references):
+            evidence.append({"id": record["id"], "saved_user_statement": statement})
+    result = {
+        "status": "saved_evidence" if evidence else "unknown",
+        "evidence": evidence,
+    }
+    print(json.dumps(result, ensure_ascii=False))
     return 0
 
 
@@ -1658,6 +1685,11 @@ def build_parser():
         "--no-save",
         action="store_true",
         help="Do not save this one-shot exchange to memory/history.",
+    )
+    ask.add_argument(
+        "--memory-only",
+        action="store_true",
+        help="Return saved evidence or unknown without model generation or tools.",
     )
     ask.add_argument(
         "--no-tools", action="store_true", help="Disable tool-use for this one-shot."
