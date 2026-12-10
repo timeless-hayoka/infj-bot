@@ -84,12 +84,10 @@ def cmd_tui(_args):
 def cmd_ask(args):
     prompt = " ".join(args.prompt).strip()
     if not prompt:
-        print(
-            "Give me something to ask. Example: drift ask what should I focus on today?"
-        )
+        print('Give me something to ask. Example: drift ask "What happened in PR #61?"')
         return 2
 
-    if getattr(args, "memory_only", False) or re.search(
+    if not getattr(args, "generate", False) or re.search(
         r"\b(?:saved memory only|(?:from|using) (?:(?:my|our|your) )?saved memory"
         r"|what do you remember)\b",
         prompt,
@@ -1625,15 +1623,25 @@ def ranked_memory_records(query, limit, *, event_type=None):
 def print_saved_evidence(query):
     # Match explicit issue numbers so a nearby record cannot stand in for the requested one.
     reference_pattern = r"(?<!\w)#\d+\b|(?<![\w./-])[\w.-]+/[\w.-]+(?![\w./-])"
-    references = set(re.findall(reference_pattern, query.casefold()))
+    normalized_query = query.casefold()
+    references = set(re.findall(reference_pattern, normalized_query))
+    # Without an identifier, require a literal subject in the user's saved text.
+    subjects = [part.strip() for part in re.findall(r'"([^"\n]+)"', normalized_query)]
+    subjects = [subject for subject in subjects if subject] or [normalized_query]
     evidence = []
     for record in ranked_memory_records(query, 10, event_type="interaction"):
         saved_text, separator, _ = record["text"].partition("\nBot: ")
         if not separator or not saved_text.startswith("user: "):
             continue
         statement = saved_text.removeprefix("user: ")
-        statement_references = re.findall(reference_pattern, statement.casefold())
-        if statement.strip() and references.issubset(statement_references):
+        normalized_statement = statement.casefold()
+        if references:
+            matches = references.issubset(
+                re.findall(reference_pattern, normalized_statement)
+            )
+        else:
+            matches = all(subject in normalized_statement for subject in subjects)
+        if matches:
             evidence.append({"id": record["id"], "saved_user_statement": statement})
     result = {
         "status": "saved_evidence" if evidence else "unknown",
@@ -1667,7 +1675,7 @@ def build_parser():
     tui = sub.add_parser("tui", help="Start the rich TUI interface.")
     tui.set_defaults(func=cmd_tui)
 
-    ask = sub.add_parser("ask", help="Ask a one-shot prompt and print the response.")
+    ask = sub.add_parser("ask", help="Return saved evidence for a one-shot question.")
     ask.add_argument(
         "--mode",
         default="companion",
@@ -1688,10 +1696,16 @@ def build_parser():
         action="store_true",
         help="Do not save this one-shot exchange to memory/history.",
     )
-    ask.add_argument(
+    answer_mode = ask.add_mutually_exclusive_group()
+    answer_mode.add_argument(
         "--memory-only",
         action="store_true",
-        help="Return saved evidence or unknown without model generation or tools.",
+        help="Return saved evidence or unknown (the default).",
+    )
+    answer_mode.add_argument(
+        "--generate",
+        action="store_true",
+        help="Opt in to an open-ended model response.",
     )
     ask.add_argument(
         "--no-tools", action="store_true", help="Disable tool-use for this one-shot."

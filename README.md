@@ -231,6 +231,11 @@ python interfaces/web_app.py
 
 ## Commands
 
+`drift ask` returns verbatim saved user statements and their record IDs, or
+`unknown` when it finds no match. Include a reference such as `#61` or quote
+the subject to match its exact wording. For open-ended writing or explanation,
+use `drift ask --generate --no-tools "Explain eventual consistency"`.
+
 | Command | What it does |
 |---------|-------------|
 | `/mode companion\|engineer\|critic\|coach\|clarity\|researcher\|bughunter\|quiet\|drift` | Switch persona mode |
