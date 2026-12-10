@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -242,10 +243,20 @@ def tool_read_file(path: str, offset: int = 0, max_lines: int = 200) -> str:
 
 
 def tool_write_file(path: str, content: str) -> str:
-    """Write content to a file in the allowed directory."""
+    """Write content to a file explicitly authorized by the runtime operator."""
     target = _resolve_path(path)
     if len(content.encode("utf-8")) > MAX_FILE_WRITE_BYTES:
         return f"[error: content too large, max is {MAX_FILE_WRITE_BYTES} bytes]"
+    try:
+        allowed = json.loads(os.environ.get("DRIFT_FILE_WRITE_ALLOWLIST", "[]"))
+        if not isinstance(allowed, list) or not all(
+            isinstance(item, str) and Path(item).is_absolute() for item in allowed
+        ):
+            return "[error: invalid file write allowlist; expected absolute paths]"
+        if target not in {Path(item).resolve() for item in allowed}:
+            return "[error: file write permission not granted by the runtime operator]"
+    except (ValueError, OSError, RuntimeError):
+        return "[error: invalid file write allowlist; expected absolute paths]"
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
@@ -1001,7 +1012,7 @@ TOOL_SCHEMAS = {
         "required": ["path"],
     },
     "write_file": {
-        "description": "Write text to a file. Creates parent directories if needed.",
+        "description": "Write text to a file only if the runtime operator allowed its path.",
         "parameters": {
             "path": {"type": "string", "description": "File path to write."},
             "content": {"type": "string", "description": "Text content to write."},

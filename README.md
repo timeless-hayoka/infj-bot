@@ -227,6 +227,11 @@ uvicorn drift.interfaces.api:app --host 127.0.0.1 --port 8765 --reload
 python interfaces/web_app.py
 ```
 
+The `write_file` agent tool requires `DRIFT_FILE_WRITE_ALLOWLIST` in the
+runtime environment. Set it to a JSON array of exact absolute file paths.
+Remove a path from the deployment configuration and restart DRIFT to revoke
+that grant. The allowlist applies to the `write_file` tool.
+
 ---
 
 ## Commands
