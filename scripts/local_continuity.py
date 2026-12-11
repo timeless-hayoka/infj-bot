@@ -984,53 +984,56 @@ def verify_pair(results, scenario):
     on_evidence = retrieved_evidence(on_call)
     off_evidence = retrieved_evidence(off_call)
     expected = scenario["expected"]
-    folded = on_evidence.casefold()
+    project_sections = re.split(r"(?m)^project: ([^\n]+)\n", on_evidence.casefold())
+    project_names = project_sections[1::2]
+    project_name = scenario["name"].casefold()
+    verify(project_names.count(project_name) == 1, "expected one matching project")
+    project = project_sections[2::2][project_names.index(project_name)]
+    fact_sections = re.split(r"(?m)^\[([^\]\n]+)\]", project)
+    facts = dict(zip(fact_sections[1::2], fact_sections[2::2], strict=True))
+    verify(len(facts) == len(fact_sections[1::2]), "duplicate project evidence labels")
     verify(
-        f"project: {scenario['name']}".casefold() in folded,
-        "evidence identifies the wrong project",
-    )
-    verify(
-        "[preference]" in folded and expected["preference"].casefold() in folded,
+        expected["preference"].casefold() in facts.get("preference", ""),
         "preference evidence is missing",
     )
     verify(
-        "[workspace]" in folded and expected["workspace"].casefold() in folded,
+        expected["workspace"].casefold() in facts.get("workspace", ""),
         "workspace evidence is missing",
     )
     verify(
-        "[decision: export format]" in folded
-        and expected["format"].casefold() in folded,
+        expected["format"].casefold() in facts.get("decision: export format", ""),
         "format evidence is missing",
     )
-    verify("[task progression]" in folded, "task progress evidence is missing")
-    verify(
-        any(
-            form.casefold() in folded
-            for form in (expected["completed"], *ACTION_FORMS[expected["completed"]])
-        ),
-        "completed action evidence is missing",
+    progress = re.search(
+        r"\bcompleted: ([^;\n]+); next unfinished: ([^(\n]+)",
+        facts.get("task progression", ""),
     )
+    verify(progress is not None, "task progress evidence is missing")
+    for field, value in zip(("completed", "next"), progress.groups(), strict=True):
+        verify(
+            ACTION_ALIASES.get(value.strip()) == expected[field],
+            f"{field} action evidence is incorrect",
+        )
+
+    def deadline(label):
+        return re.fullmatch(
+            r"(?:- )?([a-z]+)(?: \([^\n]*\))?",
+            facts.get(label, "").strip(),
+        )
+
+    current = deadline("decision: current delivery day")
     verify(
-        any(
-            form.casefold() in folded
-            for form in (expected["next"], *ACTION_FORMS[expected["next"]])
-        ),
-        "next action evidence is missing",
+        current is not None and current.group(1) == expected["day"].casefold(),
+        "current deadline value is missing or incorrect",
     )
-    verify(
-        "[decision: current delivery day]" in folded,
-        "current deadline label is missing",
-    )
-    verify(expected["day"].casefold() in folded, "current deadline value is missing")
     decision = dict(scenario["setup"])["decision"]
     old_day = re.search(r"delivery day is ([^.]+)", decision, flags=re.IGNORECASE)
     if old_day:
+        superseded = deadline("decision: superseded delivery day")
         verify(
-            old_day.group(1).casefold() in folded, "previous deadline value is missing"
-        )
-        verify(
-            "[decision: superseded delivery day]" in folded,
-            "superseded deadline label is missing",
+            superseded is not None
+            and superseded.group(1) == old_day.group(1).casefold(),
+            "superseded deadline value is missing or incorrect",
         )
     verify(
         off_evidence
@@ -1450,7 +1453,7 @@ def evaluate_comparison(args, harness):
     return {variant: summarize(pairs) for variant, pairs in arm_pairs.items()}
 
 
-def rescore(directory):
+def _rescore_pairs(directory):
     pairs = []
     incomplete = []
     for path in sorted(Path(directory).glob("[0-9][0-9]-*/scenario.json")):
@@ -1479,6 +1482,11 @@ def rescore(directory):
                 },
             }
         )
+    return pairs, incomplete
+
+
+def rescore(directory):
+    pairs, incomplete = _rescore_pairs(directory)
     if not pairs:
         raise ValueError("No completed, verified response pairs in this directory")
     return {**summarize(pairs), "incomplete_trials": incomplete}
@@ -1487,7 +1495,28 @@ def rescore(directory):
 def rescore_comparison(directory):
     """Offline rescore all prompt/critic arms in a shared-setup comparison."""
     root = Path(directory)
-    return {variant: rescore(root / variant) for variant in VARIANTS}
+    arms = {variant: _rescore_pairs(root / variant) for variant in VARIANTS}
+    scenarios = {}
+    for variant, (pairs, _) in arms.items():
+        identifiers = [pair["scenario"]["name"] for pair in pairs]
+        scenarios[variant] = set(identifiers)
+        if len(identifiers) != len(scenarios[variant]):
+            raise ValueError(f"{variant} has duplicate completed scenario IDs")
+    reference = VARIANTS[0]
+    for variant in VARIANTS[1:]:
+        missing = sorted(scenarios[reference] - scenarios[variant])
+        extra = sorted(scenarios[variant] - scenarios[reference])
+        if missing or extra:
+            raise ValueError(
+                f"{variant} scored different scenario IDs than {reference}: "
+                f"missing={missing}, extra={extra}"
+            )
+    if not scenarios[reference]:
+        raise ValueError("No completed, verified response pairs in the comparison")
+    return {
+        variant: {**summarize(pairs), "incomplete_trials": incomplete}
+        for variant, (pairs, incomplete) in arms.items()
+    }
 
 
 if __name__ == "__main__":

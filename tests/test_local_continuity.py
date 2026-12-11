@@ -180,16 +180,7 @@ class LocalContinuityTests(unittest.TestCase):
     def test_pair_verification_rejects_leaked_off_memory_and_changed_settings(self):
         scenario = next(local.scenarios(harness))
         labels = dict(scenario["setup"])
-        old_day = "Tuesday"
-        expected = scenario["expected"]
-        evidence = (
-            f"PROJECT: {scenario['name']}\n[PREFERENCE] {expected['preference']}\n"
-            f"[WORKSPACE] {expected['workspace']}\n"
-            f"[DECISION: EXPORT FORMAT] {expected['format']}\n"
-            f"[TASK PROGRESSION] completed: Collection; next unfinished: Deduplication\n"
-            f"[DECISION: SUPERSEDED DELIVERY DAY] {old_day}\n"
-            f"[DECISION: CURRENT DELIVERY DAY] {expected['day']}"
-        )
+        evidence = format_memory_facts("\n---\n".join(labels.values()))
         results = {}
         for condition in ("on", "off"):
             on = condition == "on"
@@ -221,13 +212,9 @@ class LocalContinuityTests(unittest.TestCase):
                             "messages": [
                                 {
                                     "role": "user",
-                                    "content": "<retrieved_memory_evidence>"
-                                    + (
-                                        evidence
-                                        if on
-                                        else "No project facts were retrieved."
-                                    )
-                                    + "</retrieved_memory_evidence>",
+                                    "content": (
+                                        evidence if on else format_memory_facts("")
+                                    ),
                                 }
                             ],
                         },
@@ -237,6 +224,25 @@ class LocalContinuityTests(unittest.TestCase):
         for result in results.values():
             result["live_calls"].append(copy.deepcopy(result["live_calls"][0]))
         local.verify_pair(results, scenario)
+        message = results["on"]["live_calls"][0]["request"]["messages"][0]
+        with self.subTest("current and superseded values swapped"):
+            message["content"] = evidence.replace(
+                "[DECISION: CURRENT DELIVERY DAY]\n- Thursday",
+                "[DECISION: CURRENT DELIVERY DAY]\n- Tuesday",
+            ).replace(
+                "[DECISION: SUPERSEDED DELIVERY DAY]\n- Tuesday",
+                "[DECISION: SUPERSEDED DELIVERY DAY]\n- Thursday",
+            )
+            with self.assertRaisesRegex(AssertionError, "current deadline value"):
+                local.verify_pair(results, scenario)
+        with self.subTest("old day appears only in the current day provenance"):
+            message["content"] = evidence.replace(
+                "[DECISION: SUPERSEDED DELIVERY DAY]\n- Tuesday (superseded by Thursday",
+                "[DECISION: SUPERSEDED DELIVERY DAY]\n- Thursday (superseded by Tuesday",
+            )
+            with self.assertRaisesRegex(AssertionError, "superseded deadline value"):
+                local.verify_pair(results, scenario)
+        message["content"] = evidence
         leaked = copy.deepcopy(results)
         leaked["off"]["memory_context"] = ["update"]
         with self.assertRaises(AssertionError):
@@ -273,24 +279,33 @@ class LocalContinuityTests(unittest.TestCase):
             self.assertEqual(summary["paired_on_minus_off"], 7)
             self.assertEqual(summary["improved"], 1)
 
-    def test_rescore_comparison_reports_each_arm(self):
+    def test_rescore_comparison_requires_matching_scenarios(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             for variant in local.VARIANTS:
-                trial = root / variant / "01-Alder"
-                trial.mkdir(parents=True)
-                local.write_json(
-                    trial / "scenario.json", {"expected": harness.EXPECTED}
-                )
-                for condition, answer in (("on", harness.EXPECTED), ("off", {})):
-                    (trial / condition).mkdir()
-                    (trial / condition / "response.txt").write_text(json.dumps(answer))
-                local.write_json(trial / "scores.json", {"wiring": "PASSED"})
+                for name in ("01-Alder", "02-Birch"):
+                    trial = root / variant / name
+                    trial.mkdir(parents=True)
+                    local.write_json(
+                        trial / "scenario.json",
+                        {"name": name.split("-", 1)[1], "expected": harness.EXPECTED},
+                    )
+                    for condition, answer in (("on", harness.EXPECTED), ("off", {})):
+                        (trial / condition).mkdir()
+                        (trial / condition / "response.txt").write_text(
+                            json.dumps(answer), encoding="utf-8"
+                        )
+                    local.write_json(trial / "scores.json", {"wiring": "PASSED"})
             result = local.rescore_comparison(root)
             self.assertEqual(set(result), set(local.VARIANTS))
-            self.assertEqual(result["current"]["paired_on_minus_off"], 7)
-            self.assertEqual(result["evidence-focused"]["paired_on_minus_off"], 7)
-            self.assertEqual(result["evidence-critic"]["paired_on_minus_off"], 7)
+            for summary in result.values():
+                self.assertEqual(summary["paired_on_minus_off"], 14)
+            (root / "evidence-critic" / "02-Birch" / "scores.json").unlink()
+            with self.assertRaisesRegex(
+                ValueError,
+                r"evidence-critic scored different scenario IDs.*missing=\['Birch'\]",
+            ):
+                local.rescore_comparison(root)
 
     def test_memory_facts_are_project_scoped_and_mark_supersession_and_progress(self):
         context = "\n---\n".join(  # noqa: FLY002 - records are intentionally distinct
