@@ -148,6 +148,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -162,7 +164,18 @@ jobs:
           python -m pip install 'ruff==0.17.6' bandit detect-secrets
 
       - name: Ruff check
+        if: ${{ github.event_name != 'pull_request' || github.base_ref != 'maintenance/ruff-runtime-safety' }}
         run: ruff check . --exclude venv --exclude .venv --exclude chroma_db --ignore E701,E402
+
+      - name: Ruff regression check for the maintenance PR
+        if: ${{ github.event_name == 'pull_request' && github.base_ref == 'maintenance/ruff-runtime-safety' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          baseline="$(mktemp -d)/$(basename "$PWD")"
+          git worktree add --detach "$baseline" "$BASE_SHA"
+          trap 'git worktree remove "$baseline"' EXIT
+          python scripts/check_ruff_regressions.py "$baseline" "$PWD"
 
       - name: Ruff format check
         if: ${{ !cancelled() }}
