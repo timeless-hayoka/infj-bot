@@ -18,9 +18,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      API_KEY: ci-placeholder-not-for-production
-      GEMINI_API_KEY: ci-placeholder-not-for-production
-      GOOGLE_API_KEY: ci-placeholder-not-for-production
+      API_KEY: ci-placeholder-not-for-production  # pragma: allowlist secret
+      GEMINI_API_KEY: ci-placeholder-not-for-production  # pragma: allowlist secret
+      GOOGLE_API_KEY: ci-placeholder-not-for-production  # pragma: allowlist secret
       PYTHONPATH: ${{ github.workspace }}
     steps:
       - uses: actions/checkout@v4

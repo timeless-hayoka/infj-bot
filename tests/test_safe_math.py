@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import sys
 from fractions import Fraction
@@ -11,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from drift.core import safe_math as math
+math = importlib.import_module("drift.core.safe_math")
 
 ARITHMETIC_CASES = [
     ("2+2", "4"),

@@ -9,7 +9,7 @@ test("missing configuration is explicitly offline", async () => {
 });
 
 test("invalid or unsafe upstream origins fail closed", async () => {
-  for (const origin of ["http://localhost:8000", "https://user:pass@example.com", "https://example.com/path", "https://example.com?x=1"]) {
+  for (const origin of ["http://localhost:8000", "https://user:pass@example.com", "https://example.com/path", "https://example.com?x=1"]) { // pragma: allowlist secret
     assert.equal((await getPublicStatus({ DRIFT_BACKEND_ORIGIN: origin, DRIFT_PLUGIN_TOKEN: "test-token-long-enough" })).status, "offline");
   }
 });
