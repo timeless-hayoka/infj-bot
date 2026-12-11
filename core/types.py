@@ -4,7 +4,7 @@ types.py — Neutral location for core data models to prevent circular imports.
 
 import time
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Optional
 
 
 @dataclass

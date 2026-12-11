@@ -4,7 +4,7 @@ import random
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
-from typing import Dict, Optional
+from typing import Optional
 
 from drift.core.being import get_being
 from drift.core.brain import DriftBrain
@@ -342,7 +342,6 @@ async def consciousness_loop():
             logger.exception("background memory prune failed")
 
         # Build shared cycle context
-        global _last_interaction_time
         minutes_idle = 0.0
         if _last_interaction_time is not None:
             minutes_idle = (
@@ -648,7 +647,7 @@ async def chat_loop():
             status = "STABLE"
         else:
             # Run regulated CLI cycle
-            output, regulated_state, status = await asyncio.to_thread(
+            output, _regulated_state, status = await asyncio.to_thread(
                 _workspace.execute_cli_cycle,
                 raw_active_state,
                 user_input,

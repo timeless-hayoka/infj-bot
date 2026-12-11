@@ -2,7 +2,6 @@ import json
 import sys
 import time
 from dataclasses import asdict, dataclass, field
-from typing import Dict, List
 from urllib import error, request
 
 # ==========================================

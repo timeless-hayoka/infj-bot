@@ -24,7 +24,7 @@ import sys
 import threading
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Optional
 
 from drift.core.config import DATA_DIR
 
@@ -153,10 +153,11 @@ class GlobalWorkspace:
 
         # Criteria 2: Semantic Density Override
         # If resonance is absolute fire, ignore length constraints.
-        if resonance < 0.95:
-            if len(user_input.split()) < 5 or len(sys_response.split()) < 10:
-                print("[LANTERN-4] Rejected: Exchange lacks semantic depth.")
-                return False, False
+        if resonance < 0.95 and (
+            len(user_input.split()) < 5 or len(sys_response.split()) < 10
+        ):
+            print("[LANTERN-4] Rejected: Exchange lacks semantic depth.")
+            return False, False
 
         # Criteria 3: Shadow Quarantine Protocol
         # Accept messy breakthroughs, but flag them so PEDI doesn't anchor to them blindly.
@@ -178,7 +179,9 @@ class GlobalWorkspace:
         Pass the active state, the user input, and your LLM generation function.
         """
         # 1. PEDI Fly-By-Wire Regulation (Fix state BEFORE thinking)
-        regulated_state, correction, status = self.pedi.evaluate_cycle(raw_active_state)
+        regulated_state, _correction, status = self.pedi.evaluate_cycle(
+            raw_active_state
+        )
 
         # 2. Act using aligned state
         # (Your CLI calls its actual LLM here, passing the regulated state as context)

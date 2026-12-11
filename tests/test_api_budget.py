@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import socket
 
 import pytest
@@ -17,9 +18,12 @@ def _server_reachable() -> bool:
         return False
 
 
-requires_server = pytest.mark.skipif(
-    not _server_reachable(), reason="DRIFT API server not running on port 8765"
-)
+if os.getenv("DRIFT_VALIDATION_OFFLINE") == "1":
+    requires_server = pytest.mark.skip(reason="Offline validation uses no live API")
+else:
+    requires_server = pytest.mark.skipif(
+        not _server_reachable(), reason="DRIFT API server not running on port 8765"
+    )
 
 
 @requires_server

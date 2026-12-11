@@ -62,7 +62,7 @@ def compute_mps(
     memory,
     current_state: dict,
     current_mode: str = "relational",
-    recent_memory_usage: list = None,  # list of (memory_id, turn_delta) tuples
+    recent_memory_usage: list | None = None,  # list of (memory_id, turn_delta) tuples
     experiment_control=None,
     tau: float = DEFAULT_TAU,
 ) -> float:
@@ -223,7 +223,7 @@ def retrieve_and_rank(
     chromadb_collection,
     experiment_control=None,
     current_mode: str = "relational",
-    recent_memory_usage: list = None,
+    recent_memory_usage: list | None = None,
     wide_k: int = 40,
     final_k: int = 10,
 ) -> tuple:
@@ -289,8 +289,8 @@ class _DMUMemory:
         timestamp: float = 0.0,
         reinforcement_score: float = 0.5,
         novelty_score: float = 0.5,
-        tags: list = None,
-        extra_flags: dict = None,
+        tags: list | None = None,
+        extra_flags: dict | None = None,
         provenance: str = "user_explicit",
         source_reliability: float = 1.0,
     ):
@@ -324,7 +324,7 @@ def _chromadb_results_to_memories(chromadb_results):
                 from datetime import datetime
 
                 ts = datetime.fromisoformat(ts).timestamp()
-            except Exception:
+            except (ValueError, OverflowError, OSError):
                 ts = 0.0
         memories.append(
             _DMUMemory(

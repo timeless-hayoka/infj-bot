@@ -8,7 +8,7 @@ high-order deliberations into a single hardened JSONL stream.
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Optional
 
 from drift.config_adapter import ConfigAdapter
 from drift.core.jsonl_logger import HardenedJsonlLogger

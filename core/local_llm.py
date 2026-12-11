@@ -2,7 +2,7 @@
 
 import os
 from collections.abc import Generator
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 from drift.core.config import DRIFT_LOCAL_MODEL, OLLAMA_HOST
 

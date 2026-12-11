@@ -17,6 +17,7 @@ Usage:
 import argparse
 import json
 import sqlite3
+import sys
 from pathlib import Path
 
 DB_PATH = "experiment_log.db"
@@ -181,7 +182,7 @@ if __name__ == "__main__":
 
     conn = connect()
     if conn is None:
-        exit(1)
+        sys.exit(1)
 
     if args.summary:
         summary(conn)

@@ -12,7 +12,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 logger = logging.getLogger("drift")
 
@@ -258,9 +258,9 @@ class ResilienceManager:
             result = await coro
             breaker.record_success()
             return result
-        except Exception as exc:
+        except Exception:
             breaker.record_failure()
-            logger.exception("Execution failed for '%s': %s", name, exc)
+            logger.exception("Execution failed for '%s'", name)
             return fallback
 
     def execute_sync(self, name: str, func: Callable, fallback: Any = None):
@@ -273,9 +273,9 @@ class ResilienceManager:
             result = func()
             breaker.record_success()
             return result
-        except Exception as exc:
+        except Exception:
             breaker.record_failure()
-            logger.exception("Execution failed for '%s': %s", name, exc)
+            logger.exception("Execution failed for '%s'", name)
             return fallback
 
     def heartbeat(self):

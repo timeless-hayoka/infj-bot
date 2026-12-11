@@ -45,7 +45,7 @@ def generate_logs():
 
     for idx, msg in enumerate(PROMPTS, 1):
         print(f"Turn {idx}/{len(PROMPTS)}: {msg}")
-        prompt, emotion, dissonance = build_chat_prompt(
+        prompt, _emotion, _dissonance = build_chat_prompt(
             msg,
             state,
             memory,

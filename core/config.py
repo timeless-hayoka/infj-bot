@@ -13,142 +13,52 @@ except Exception:
 
 
 from drift.config_adapter import (
-    ARCHITECTURE_DB as ARCHITECTURE_DB,
-)
-from drift.config_adapter import (
-    ASPIRATIONS_DB as ASPIRATIONS_DB,
-)
-from drift.config_adapter import (
-    BEING_DB as BEING_DB,
-)
-from drift.config_adapter import (
-    BODY_DB as BODY_DB,
-)
-from drift.config_adapter import (
-    CHROMA_DIR as CHROMA_DIR,
-)
-from drift.config_adapter import (
-    COGNITIVE_FACTORY_DB as COGNITIVE_FACTORY_DB,
-)
-from drift.config_adapter import (
-    COLD_STORAGE_DIR as COLD_STORAGE_DIR,
-)
-from drift.config_adapter import (
-    CONFIG_DIR as CONFIG_DIR,
-)
-from drift.config_adapter import (
-    CONSISTENCY_EVAL_DB as CONSISTENCY_EVAL_DB,
-)
-from drift.config_adapter import (
-    DATA_DIR as DATA_DIR,
-)
-from drift.config_adapter import (
-    DATA_ROOT as DATA_ROOT,
-)
-from drift.config_adapter import (
-    EMOTIONAL_FIELD_DB as EMOTIONAL_FIELD_DB,
-)
-from drift.config_adapter import (
-    EVALS_DIR as EVALS_DIR,
-)
-from drift.config_adapter import (
-    EXPLORER_DB as EXPLORER_DB,
-)
-from drift.config_adapter import (
-    GOALS_DB as GOALS_DB,
-)
-from drift.config_adapter import (
-    GROWTH_DB as GROWTH_DB,
-)
-from drift.config_adapter import (
-    HEALTH_DB as HEALTH_DB,
-)
-from drift.config_adapter import (
-    HISTORY_PATH as HISTORY_PATH,
-)
-from drift.config_adapter import (
-    HOMEOSTASIS_DB as HOMEOSTASIS_DB,
-)
-from drift.config_adapter import (
-    HUMANITY_DB as HUMANITY_DB,
-)
-from drift.config_adapter import (
-    IIT_DB as IIT_DB,
-)
-from drift.config_adapter import (
-    INTUITION_DB as INTUITION_DB,
-)
-from drift.config_adapter import (
-    LOGS_DIR as LOGS_DIR,
-)
-from drift.config_adapter import (
-    MEMORY_DIR as MEMORY_DIR,
-)
-from drift.config_adapter import (
-    METACOGNITION_DB as METACOGNITION_DB,
-)
-from drift.config_adapter import (
-    MODE_DISCRIMINATION_DB as MODE_DISCRIMINATION_DB,
-)
-from drift.config_adapter import (
-    PERSIST_DIRECTORY as PERSIST_DIRECTORY,
-)
-from drift.config_adapter import (
-    PHYSICS_DB as PHYSICS_DB,
-)
-from drift.config_adapter import (
-    PREDICTOR_DB as PREDICTOR_DB,
-)
-from drift.config_adapter import (
-    PREFS_DB as PREFS_DB,
-)
-from drift.config_adapter import (
-    PROJECT_ROOT as PROJECT_ROOT,
-)
-
-# Load project-root .env first, then canonical config dir .env
-from drift.config_adapter import PROJECT_ROOT_PATH
-from drift.config_adapter import (
-    RECON_DIR as RECON_DIR,
-)
-from drift.config_adapter import (
-    RELATIONSHIP_DB as RELATIONSHIP_DB,
-)
-from drift.config_adapter import (
-    RELIABILITY_DB as RELIABILITY_DB,
-)
-from drift.config_adapter import (
-    SCHEDULER_DB as SCHEDULER_DB,
-)
-from drift.config_adapter import (
-    SELF_EVAL_DB as SELF_EVAL_DB,
-)
-from drift.config_adapter import (
-    SELF_MODIFY_AUDIT_DB as SELF_MODIFY_AUDIT_DB,
-)
-from drift.config_adapter import (
-    SELF_MODIFY_DB as SELF_MODIFY_DB,
-)
-from drift.config_adapter import (
-    SHADOW_DB as SHADOW_DB,
-)
-from drift.config_adapter import (
-    SQLITE_DIR as SQLITE_DIR,
-)
-from drift.config_adapter import (
-    STATE_ROOT as STATE_ROOT,
-)
-from drift.config_adapter import (
-    TEMPORAL_DB as TEMPORAL_DB,
-)
-from drift.config_adapter import (
-    TOOL_AUDIT_PATH as TOOL_AUDIT_PATH,
-)
-from drift.config_adapter import (
-    VALUES_DB as VALUES_DB,
-)
-from drift.config_adapter import (
-    WORKSPACE_DB as WORKSPACE_DB,
+    ARCHITECTURE_DB,
+    ASPIRATIONS_DB,
+    BEING_DB,
+    BODY_DB,
+    CHROMA_DIR,
+    COGNITIVE_FACTORY_DB,
+    COLD_STORAGE_DIR,
+    CONFIG_DIR,
+    CONSISTENCY_EVAL_DB,
+    DATA_DIR,
+    DATA_ROOT,
+    EMOTIONAL_FIELD_DB,
+    EVALS_DIR,
+    EXPLORER_DB,
+    GOALS_DB,
+    GROWTH_DB,
+    HEALTH_DB,
+    HISTORY_PATH,
+    HOMEOSTASIS_DB,
+    HUMANITY_DB,
+    IIT_DB,
+    INTUITION_DB,
+    LOGS_DIR,
+    MEMORY_DIR,
+    METACOGNITION_DB,
+    MODE_DISCRIMINATION_DB,
+    PERSIST_DIRECTORY,
+    PHYSICS_DB,
+    PREDICTOR_DB,
+    PREFS_DB,
+    PROJECT_ROOT,
+    PROJECT_ROOT_PATH,
+    RECON_DIR,
+    RELATIONSHIP_DB,
+    RELIABILITY_DB,
+    SCHEDULER_DB,
+    SELF_EVAL_DB,
+    SELF_MODIFY_AUDIT_DB,
+    SELF_MODIFY_DB,
+    SHADOW_DB,
+    SQLITE_DIR,
+    STATE_ROOT,
+    TEMPORAL_DB,
+    TOOL_AUDIT_PATH,
+    VALUES_DB,
+    WORKSPACE_DB,
 )
 
 load_dotenv(PROJECT_ROOT_PATH / ".env", override=False)
@@ -169,9 +79,9 @@ DRIFT_CRITIC_MODEL = os.getenv(
 _authorized_raw = os.getenv(
     "DRIFT_AUTHORIZED_TARGETS", os.getenv("INFJ_AUTHORIZED_TARGETS", "")
 )
-DEFAULT_AUTHORIZED_TARGETS = set(
+DEFAULT_AUTHORIZED_TARGETS = {
     d.strip().lower() for d in _authorized_raw.split(",") if d.strip()
-)
+}
 
 DRIFT_LOCAL_MODEL = os.getenv(
     "DRIFT_LOCAL_MODEL", os.getenv("INFJ_LOCAL_MODEL", "qwen3:4b")

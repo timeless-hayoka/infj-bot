@@ -331,17 +331,21 @@ class CognitiveFactory:
                 name = ""
                 if isinstance(func, ast.Name):
                     name = func.id
-                elif isinstance(func, ast.Attribute):
+                elif isinstance(func, ast.Attribute) and isinstance(
+                    func.value, ast.Name
+                ):
                     # simple attr like os.system
-                    if isinstance(func.value, ast.Name):
-                        name = f"{func.value.id}.{func.attr}"
+                    name = f"{func.value.id}.{func.attr}"
                 if name in dangerous_names:
                     result["errors"].append(f"Dangerous call blocked: {name}")
 
             # Rule 2: no __import__ at expression level
-            if isinstance(node, ast.Call):
-                if isinstance(node.func, ast.Name) and node.func.id == "__import__":
-                    result["errors"].append("__import__ is forbidden")
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "__import__"
+            ):
+                result["errors"].append("__import__ is forbidden")
 
         # Rule 3: must contain a class and a _register() function
         has_class = any(isinstance(n, ast.ClassDef) for n in ast.walk(tree))

@@ -74,8 +74,8 @@ class HardenedJsonlLogger:
         with self._lock:
             if not self._check_quota():
                 return False
-            self._rotate_if_needed()
             try:
+                self._rotate_if_needed()
                 self.path.parent.mkdir(parents=True, exist_ok=True)
                 # "ab" => O_APPEND on POSIX. For small lines (< PIPE_BUF,
                 # typically 4 kB) the write is atomic even across processes.
@@ -84,7 +84,7 @@ class HardenedJsonlLogger:
                     fh.flush()
                     os.fsync(fh.fileno())
                 return True
-            except Exception:
+            except OSError:
                 return False
 
     def _check_quota(self) -> bool:
@@ -98,7 +98,7 @@ class HardenedJsonlLogger:
                 if f.name.startswith(self.path.stem) and "jsonl" in f.suffixes
             )
             return total < self.disk_quota_bytes
-        except Exception:
+        except OSError:
             return True
 
     def _rotate_if_needed(self) -> None:
@@ -107,7 +107,7 @@ class HardenedJsonlLogger:
         try:
             if self.path.stat().st_size < self.max_bytes:
                 return
-        except Exception:
+        except OSError:
             return
 
         # Shift backups: .jsonl.2 -> .jsonl.3, .jsonl.1 -> .jsonl.2
@@ -128,8 +128,9 @@ class HardenedJsonlLogger:
                 with open(oldest, "rb") as f_in, gzip.open(gz_path, "wb") as f_out:
                     shutil.copyfileobj(f_in, f_out)
                 oldest.unlink()
-            except Exception:
-                pass
+            except OSError:
+                # Compression is best-effort: the source backup is retained.
+                return
 
     def _backup_path(self, n: int) -> Path:
         return self.path.with_suffix(f".jsonl.{n}")
@@ -167,14 +168,16 @@ class HardenedJsonlLogger:
                             continue
                         try:
                             obj = json.loads(line)
-                        except Exception:
+                        except (ValueError, RecursionError):
+                            continue
+                        if not isinstance(obj, dict):
                             continue
                         if since is not None:
                             ts = obj.get("timestamp") or obj.get("ts") or ""
                             if isinstance(ts, str) and ts < since:
                                 continue
                         yield obj
-            except Exception:
+            except OSError:
                 continue
 
     def write_raw(self, line: str) -> bool:
@@ -189,15 +192,15 @@ class HardenedJsonlLogger:
         with self._lock:
             if not self._check_quota():
                 return False
-            self._rotate_if_needed()
             try:
+                self._rotate_if_needed()
                 self.path.parent.mkdir(parents=True, exist_ok=True)
                 with open(self.path, "ab") as fh:
                     fh.write(payload)
                     fh.flush()
                     os.fsync(fh.fileno())
                 return True
-            except Exception:
+            except OSError:
                 return False
 
     @staticmethod
@@ -216,7 +219,7 @@ class HardenedJsonlLogger:
                     continue
                 try:
                     yield json.loads(raw)
-                except Exception:
+                except (ValueError, RecursionError):
                     continue
                 count += 1
                 if limit is not None and count >= limit:
@@ -230,7 +233,7 @@ class HardenedJsonlLogger:
         try:
             with open(path, "r", encoding="utf-8", errors="replace") as fh:
                 lines = fh.readlines()
-        except Exception:
+        except OSError:
             return []
         results: list[dict] = []
         for line in reversed(lines):
@@ -239,7 +242,7 @@ class HardenedJsonlLogger:
                 continue
             try:
                 results.append(json.loads(line))
-            except Exception:
+            except (ValueError, RecursionError):
                 continue
             if len(results) >= n:
                 break

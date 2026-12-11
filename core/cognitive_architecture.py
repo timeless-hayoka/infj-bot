@@ -17,7 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 from drift.core.config import DATA_DIR
 
@@ -109,12 +109,9 @@ class CognitivePlugin:
             return False
         if iteration % self.cycle_frequency != 0:
             return False
-        if self.cycle_condition:
-            if self.cycle_condition.startswith("random("):
-                prob = float(
-                    self.cycle_condition.replace("random(", "").replace(")", "")
-                )
-                return random.random() < prob
+        if self.cycle_condition and self.cycle_condition.startswith("random("):
+            prob = float(self.cycle_condition.replace("random(", "").replace(")", ""))
+            return random.random() < prob
         return True
 
     def run_cycle(self, context: CycleContext):
@@ -558,9 +555,12 @@ class CognitiveArchitecture:
                 if isinstance(node.func, ast.Name):
                     if node.func.id in ("eval", "exec", "compile"):
                         return False, f"Forbidden function call: {node.func.id}"
-                elif isinstance(node.func, ast.Attribute):
-                    if node.func.attr in ("__import__", "eval", "exec"):
-                        return False, f"Forbidden method call: {node.func.attr}"
+                elif isinstance(node.func, ast.Attribute) and node.func.attr in (
+                    "__import__",
+                    "eval",
+                    "exec",
+                ):
+                    return False, f"Forbidden method call: {node.func.attr}"
         return True, "OK"
 
     # ---- Reporting ----

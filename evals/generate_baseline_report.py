@@ -13,7 +13,7 @@ import sys
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
-from typing import ClassVar, Dict, List, Tuple
+from typing import ClassVar
 
 PROJECT_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -297,11 +297,12 @@ class RealConsistencyEvaluator:
             if not bot:
                 continue
             total += 1
-            if mode == "researcher":
-                if any(m in bot for m in companion_markers) and not any(
-                    m in bot for m in researcher_markers
-                ):
-                    violations += 1
+            if (
+                mode == "researcher"
+                and any(m in bot for m in companion_markers)
+                and not any(m in bot for m in researcher_markers)
+            ):
+                violations += 1
         if total == 0:
             return 1.0
         return max(0.0, 1.0 - violations / total)

@@ -12,6 +12,7 @@ import random
 import sqlite3
 import threading
 import time
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -65,7 +66,7 @@ class SparkTrain:
             try:
                 with open(path, "r", encoding="utf-8") as f:
                     return json.load(f)
-            except Exception as e:
+            except (OSError, ValueError, RecursionError) as e:
                 logger.error(f"Failed to load spark history: {e}")
         return []
 
@@ -80,10 +81,8 @@ class SparkTrain:
         except Exception as e:
             logger.error(f"Failed to save spark history atomically: {e}")
             if temp_path.exists():
-                try:
+                with suppress(OSError):
                     temp_path.unlink()
-                except Exception:
-                    pass
 
     def record_engagement(self, engagement_score: float):
         """Update the latest spark with an engagement score and save history."""
@@ -410,7 +409,7 @@ class CognitiveState:
                                 ).timestamp()
                             elif isinstance(lat, datetime):
                                 pedi_d["last_update"] = lat.timestamp()
-                        except Exception:
+                        except (ValueError, OverflowError, OSError):
                             pedi_d["last_update"] = time.time()
                     else:
                         pedi_d["last_update"] = time.time()
@@ -419,7 +418,7 @@ class CognitiveState:
                         pedi_d["last_update"] = datetime.fromisoformat(
                             pedi_d["last_update"]
                         ).timestamp()
-                    except Exception:
+                    except (ValueError, OverflowError, OSError):
                         pedi_d["last_update"] = time.time()
 
                 pedi_fields = PEDIMetric.__dataclass_fields__
@@ -435,7 +434,7 @@ class CognitiveState:
                         dii_d["last_peak_time"] = datetime.fromisoformat(
                             dii_d["last_peak_time"]
                         ).timestamp()
-                    except Exception:
+                    except (ValueError, OverflowError, OSError):
                         dii_d["last_peak_time"] = time.time()
 
                 dii_fields = DIIMetric.__dataclass_fields__
@@ -1226,7 +1225,7 @@ class Being:
             try:
                 with open(path, "r", encoding="utf-8") as f:
                     return json.load(f)
-            except Exception as e:
+            except (OSError, ValueError, RecursionError) as e:
                 logger.error(f"Failed to load memory echo pool: {e}")
         return []
 
@@ -1241,10 +1240,8 @@ class Being:
         except Exception as e:
             logger.error(f"Failed to save echo pool atomically: {e}")
             if temp_path.exists():
-                try:
+                with suppress(OSError):
                     temp_path.unlink()
-                except Exception:
-                    pass
 
 
 # Singleton instance

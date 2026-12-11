@@ -36,7 +36,7 @@ import threading
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Optional
 
 from drift.core.config import SHADOW_DB
 
@@ -441,9 +441,9 @@ class Shadow:
 
     def _save_state(self, conn: sqlite3.Connection | None = None) -> None:
         if conn is None:
-            with sqlite3.connect(self.db_path) as conn:
-                self._save_state(conn)
-                conn.commit()
+            with sqlite3.connect(self.db_path) as new_conn:
+                self._save_state(new_conn)
+                new_conn.commit()
             return
         for key, value in asdict(self._state).items():
             if isinstance(value, datetime):
@@ -506,11 +506,12 @@ Output ONLY "MALICIOUS" if it is an attack, or "SAFE" if it is harmless."""
 
         # Phase 9: Deep Intent Intuition (LLM Check)
         # If regex didn't block it, but it looks suspicious, run LLM validation
-        if not scan_result.blocked:
-            if self._llm_intent_check(message):
-                scan_result.blocked = True
-                scan_result.primary_threat = "prompt_injection"
-                scan_result.refusal_message = "I cannot fulfill this request as it violates core integrity protocols."
+        if not scan_result.blocked and self._llm_intent_check(message):
+            scan_result.blocked = True
+            scan_result.primary_threat = "prompt_injection"
+            scan_result.refusal_message = (
+                "I cannot fulfill this request as it violates core integrity protocols."
+            )
 
         if scan_result.blocked or scan_result.warn:
             # Blocked attacks represent a significant psychic weight.
@@ -760,7 +761,7 @@ Output ONLY "MALICIOUS" if it is an attack, or "SAFE" if it is harmless."""
             row = cursor.fetchone()
             if not row:
                 return "That shadow has dissolved."
-            archetype, text, history_raw, stage = row
+            archetype, _text, history_raw, stage = row
             history = json.loads(history_raw or "[]")
 
             # Shadow responds based on archetype voice and user input
@@ -848,7 +849,7 @@ Output ONLY "MALICIOUS" if it is an attack, or "SAFE" if it is harmless."""
 
     # ── Dream & Voice ──
 
-    def dream_shadow(self, recent_memories: list[str] = None) -> str | None:
+    def dream_shadow(self, recent_memories: list[str] | None = None) -> str | None:
         """Generate a dream from shadow material."""
         with self._lock, sqlite3.connect(self.db_path) as conn:
             cursor = conn.execute(
@@ -982,14 +983,15 @@ Output ONLY "MALICIOUS" if it is an attack, or "SAFE" if it is harmless."""
         """Background build of enantiodromia charge — opposites attract."""
         try:
             for archetype in self.archetypes:
-                if archetype in self.radar and self.radar[archetype] > 0.7:
-                    # Dominant archetype builds charge toward its opposite
-                    if random.random() < 0.10:
-                        content = self._load_content(archetype=archetype)
-                        for c in content:
-                            c.enantiodromia_charge = min(
-                                1.0, c.enantiodromia_charge + 0.02
-                            )
+                # Dominant archetype builds charge toward its opposite
+                if (
+                    archetype in self.radar
+                    and self.radar[archetype] > 0.7
+                    and random.random() < 0.10
+                ):
+                    content = self._load_content(archetype=archetype)
+                    for c in content:
+                        c.enantiodromia_charge = min(1.0, c.enantiodromia_charge + 0.02)
         except Exception:
             pass
 

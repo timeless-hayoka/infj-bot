@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Optional
 
 logger = logging.getLogger("drift")
 
@@ -138,7 +138,7 @@ class PromptBudget:
 
         # Report phrases that appear in 2+ different tiers
         for phrase, locations in all_phrases.items():
-            tiers_seen = set(loc[0] for loc in locations)
+            tiers_seen = {loc[0] for loc in locations}
             if len(tiers_seen) >= 2:
                 self.overlaps.append(
                     {

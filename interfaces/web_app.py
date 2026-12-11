@@ -891,7 +891,7 @@ def start_trial():
 
 
 def broadcast_observatory_state():
-    global broadcast_interval, total_bytes_raw, total_bytes_compressed
+    global total_bytes_raw, total_bytes_compressed
     while True:
         try:
             delta = cognitive_orchestrator.get_delta_state()
@@ -992,11 +992,10 @@ def api_chat():
     session_id = get_request_session_id()
 
     # Check for trial session
-    if session_id and session_id in trial_sessions:
-        if not is_trial_active(session_id):
-            return jsonify(
-                {"error": "Trial session expired. Please start a new session at /trial"}
-            ), 403
+    if session_id and session_id in trial_sessions and not is_trial_active(session_id):
+        return jsonify(
+            {"error": "Trial session expired. Please start a new session at /trial"}
+        ), 403
 
     session_res = get_session(session_id)
 
@@ -1040,11 +1039,10 @@ def openai_chat_completions():
     session_id = get_request_session_id()
 
     # Check for trial session expiration
-    if session_id and session_id in trial_sessions:
-        if not is_trial_active(session_id):
-            return jsonify(
-                {"error": "Trial session expired. Please start a new session at /trial"}
-            ), 403
+    if session_id and session_id in trial_sessions and not is_trial_active(session_id):
+        return jsonify(
+            {"error": "Trial session expired. Please start a new session at /trial"}
+        ), 403
 
     session_res = get_session(session_id)
 
@@ -1159,7 +1157,7 @@ def main():
     gevent.spawn(background_cognitive_loop)
     gevent.spawn(prune_and_cleanup_sessions)
 
-    port = int(os.getenv("PORT", 7860))
+    port = int(os.getenv("PORT", "7860"))
     socketio.run(app, host="0.0.0.0", port=port, debug=False, use_reloader=False)
 
 

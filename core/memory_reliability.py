@@ -296,9 +296,12 @@ class MemoryReliabilityEngine:
             emotion_words.get(w, 0) for w in b.split() if w in emotion_words
         )
 
-        if abs(a_valence) > 0.5 and abs(b_valence) > 0.5:
-            if (a_valence > 0 and b_valence < 0) or (a_valence < 0 and b_valence > 0):
-                return min(1.0, 0.6 + abs(a_valence - b_valence) * 0.2)
+        if (
+            abs(a_valence) > 0.5
+            and abs(b_valence) > 0.5
+            and ((a_valence > 0 and b_valence < 0) or (a_valence < 0 and b_valence > 0))
+        ):
+            return min(1.0, 0.6 + abs(a_valence - b_valence) * 0.2)
         return 0.0
 
     def _temporal_contradiction_score(self, a: str, b: str) -> float:

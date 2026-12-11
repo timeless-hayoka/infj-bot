@@ -6,7 +6,7 @@ from huggingface_hub.errors import HfHubHTTPError
 
 
 class DriftHFBridge:
-    def __init__(self, api_token: str = None, model_id: str = None):
+    def __init__(self, api_token: str | None = None, model_id: str | None = None):
         """Initializes the connection to Hugging Face Pro."""
         self.api_token = api_token or HF_PRO_TOKEN
         self.model_id = model_id or DRIFT_HF_MODEL

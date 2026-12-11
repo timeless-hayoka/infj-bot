@@ -15,7 +15,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 from drift.core.config import DATA_DIR
 
@@ -187,7 +187,7 @@ class DIITracker:
         if orchestrator is not None:
             try:
                 recent = orchestrator.bus.get_recent(limit=20)
-                unique_sources = set(e.get("source", "") for e in recent)
+                unique_sources = {e.get("source", "") for e in recent}
                 active_count = len(unique_sources)
             except Exception:
                 pass

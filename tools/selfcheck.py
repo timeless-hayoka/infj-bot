@@ -20,7 +20,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Optional
 
 # ── Lazy imports for drift subsystems ─────────────────────────────────────────
 # We import lazily so a missing dependency doesn't crash the whole check suite.
@@ -229,7 +229,7 @@ def check_data_directories() -> Any:
 def check_sqlite_databases() -> Any:
     """Verify all SQLite databases in the sqlite directory are responsive."""
     start = time.time()
-    DATA_DIR, SQLITE_DIR, _ = _import_config()
+    _DATA_DIR, SQLITE_DIR, _ = _import_config()
     if SQLITE_DIR is None:
         return _quick_check("sqlite_databases", False, "SQLITE_DIR unknown", start)
 
@@ -260,7 +260,7 @@ def check_sqlite_databases() -> Any:
             conn.close()
             if result is None or result[0] != "ok":
                 failures.append(f"{db_path.name}: integrity_check={result}")
-        except Exception as e:
+        except sqlite3.Error as e:
             failures.append(f"{db_path.name}: {e}")
 
     if failures:
@@ -279,7 +279,7 @@ def check_sqlite_databases() -> Any:
 def check_required_tables() -> Any:
     """Verify key subsystem databases have their required schema tables."""
     start = time.time()
-    DATA_DIR, SQLITE_DIR, _ = _import_config()
+    _DATA_DIR, SQLITE_DIR, _ = _import_config()
     if SQLITE_DIR is None:
         return _quick_check("required_tables", False, "SQLITE_DIR unknown", start)
 
@@ -317,7 +317,7 @@ def check_required_tables() -> Any:
             missing = [t for t in tables if t not in existing]
             if missing:
                 failures.append(f"{db_name}: missing tables {missing}")
-        except Exception as e:
+        except sqlite3.Error as e:
             failures.append(f"{db_name}: {e}")
 
     if failures:
@@ -469,7 +469,7 @@ def check_homeostasis_state() -> Any:
 def check_chroma_health() -> Any:
     """Verify ChromaDB directory exists and is accessible."""
     start = time.time()
-    DATA_DIR, _, CHROMA_DIR = _import_config()
+    _DATA_DIR, _, CHROMA_DIR = _import_config()
     if CHROMA_DIR is None:
         return _quick_check(
             "chroma_health", True, "CHROMA_DIR not configured (optional)", start
@@ -532,7 +532,7 @@ def check_disk_space() -> Any:
         return _quick_check(
             "disk_space", True, f"{free_gb:.1f} GB free ({pct_free:.0f}%)", start
         )
-    except Exception as e:
+    except OSError as e:
         return _quick_check("disk_space", False, f"Cannot check disk: {e}", start)
 
 
@@ -708,7 +708,7 @@ def _fix_missing_dirs() -> list[str]:
             try:
                 p.mkdir(parents=True, exist_ok=True)
                 fixes.append(f"Created {label} dir: {p}")
-            except Exception as e:
+            except OSError as e:
                 fixes.append(f"Failed to create {label} dir: {e}")
     return fixes
 
@@ -806,7 +806,7 @@ def main():
         print()
 
     runner = build_runner()
-    results, severity = runner.run(names=args.checks, verbose=args.verbose)
+    _results, severity = runner.run(names=args.checks, verbose=args.verbose)
 
     fmt = "json" if args.json else args.format
     if fmt == "json":

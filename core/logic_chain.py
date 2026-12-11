@@ -23,7 +23,7 @@ import json
 import re
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Optional
 
 # ── Helpers ─────────────────────────────────────────────────────────
 
@@ -242,11 +242,10 @@ class ChainMemory:
                             desc = content
                         data = json.loads(desc)
                         return LogicChain.from_dict(data)
-            elif isinstance(results, str):
+            elif isinstance(results, str) and chain_id in results:
                 # Fallback to raw string parsing
-                if chain_id in results:
-                    data = json.loads(results.split("Description:", 1)[1].strip())
-                    return LogicChain.from_dict(data)
+                data = json.loads(results.split("Description:", 1)[1].strip())
+                return LogicChain.from_dict(data)
         except Exception:
             pass
         return None
@@ -320,7 +319,7 @@ class ChainNavigator:
                     m for m in matches if (m.scope or "global") == scope_key
                 ]
                 candidates = scoped_matches or matches
-                best = sorted(candidates, key=lambda c: len(c.nodes), reverse=True)[0]
+                best = max(candidates, key=lambda candidate: len(candidate.nodes))
                 best.scope = scope_key
                 scope_cache[fp] = best
                 return best

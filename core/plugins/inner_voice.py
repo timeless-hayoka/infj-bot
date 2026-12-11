@@ -5,7 +5,7 @@ by user input. The bot thinks even when no one is speaking to it.
 """
 
 import random
-from typing import ClassVar, List, Optional
+from typing import ClassVar, Optional
 
 from drift.core.being import get_being
 
