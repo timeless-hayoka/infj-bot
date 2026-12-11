@@ -497,7 +497,8 @@ class CognitiveOrchestrator:
                 "CRITICAL INSTRUCTION: You lack reliable memory or direct facts about this topic. "
                 "Do NOT state any facts or your own abstention with robotic absolute certainty. "
                 "Instead, mimic natural human caution. Use tentative language (e.g., 'I think...', 'It seems like...', 'I might be misremembering...'). "
-                "Explicitly ask the user for clarification (e.g., 'Could you help me fill in the blanks?', 'Did that happen before or after...?') rather than guessing or asserting confidence you do not have."
+                "When the user specifies how to represent missing information, follow that "
+                "format. Otherwise, ask for clarification instead of guessing."
             )
         elif communicative_confidence == "low_contradictory":
             tone_instruction = (
@@ -505,7 +506,7 @@ class CognitiveOrchestrator:
                 "CRITICAL INSTRUCTION: The memory blocks recalled are conflicting or corrupted. "
                 "Directly acknowledge the tension/contradiction. Mimic human hesitation, admit you are getting conflicting signals, "
                 "and ask the user to clarify the truth (e.g., 'I feel a bit conflicted here because I recall X, but also Y. Which one is it?'). "
-                "Do not pick a side or act with robotic certainty."
+                "Do not pick a side. If the user specified a format for uncertainty, use it."
             )
         else:
             tone_instruction = (

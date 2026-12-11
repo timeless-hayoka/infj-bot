@@ -5,6 +5,7 @@ import importlib.util
 import json
 import logging
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -81,22 +82,33 @@ def cmd_tui(_args):
 
 
 def cmd_ask(args):
+    prompt = " ".join(args.prompt).strip()
+    if not prompt:
+        print('Give me something to ask. Example: drift ask "What happened in PR #61?"')
+        return 2
+
+    if getattr(args, "current", False):
+        from drift.core.current_evidence import current_fact
+
+        print(json.dumps(current_fact(prompt), ensure_ascii=False))
+        return 0
+
+    if not getattr(args, "generate", False) or re.search(
+        r"\b(?:saved memory only|(?:from|using) (?:(?:my|our|your) )?saved memory"
+        r"|what do you remember)\b",
+        prompt,
+        re.IGNORECASE,
+    ):
+        return print_saved_evidence(prompt)
+
     from drift.core.brain import DriftBrain
     from drift.core.commands import BotState
+    from drift.core.config import DEFAULT_AUTHORIZED_TARGETS
     from drift.core.history import ChatHistory
     from drift.core.memory import DriftMemory
     from drift.core.plugins.documents import DocumentStore
     from drift.core.plugins.goals import GoalsDB
     from drift.core.prompt_builder import build_chat_prompt
-
-    prompt = " ".join(args.prompt).strip()
-    if not prompt:
-        print(
-            "Give me something to ask. Example: drift ask what should I focus on today?"
-        )
-        return 2
-
-    from drift.core.config import DEFAULT_AUTHORIZED_TARGETS
 
     state = BotState(
         mode=args.mode,
@@ -1607,6 +1619,75 @@ def cmd_trinity_demo(args):
     return 0
 
 
+def cmd_memory_record_fact(args):
+    from drift.core.current_evidence import record_fact
+
+    try:
+        record_fact(args.key, args.value, args.revision, args.source)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    return 0
+
+
+def cmd_memory_recall(args):
+    query = " ".join(args.query).strip()
+    if not query or not 1 <= args.limit <= 25:
+        print("Provide a recall query and a --limit between 1 and 25.", file=sys.stderr)
+        return 2
+    print(json.dumps(ranked_memory_records(query, args.limit), ensure_ascii=False))
+    return 0
+
+
+def ranked_memory_records(query, limit, *, event_type=None):
+    from drift.core.causal_wiring import retrieved_memory_keys_var
+    from drift.core.memory import DriftMemory
+
+    memory = DriftMemory()
+    token = retrieved_memory_keys_var.set(())
+    try:
+        memory.retrieve_context_ranked(query, n_results=limit)
+        record_ids = list(retrieved_memory_keys_var.get())
+    finally:
+        retrieved_memory_keys_var.reset(token)
+
+    records = memory.unified_manager.get_contents_by_id(
+        record_ids, event_type=event_type
+    )
+    return [{"id": key, "text": records[key]} for key in record_ids if key in records]
+
+
+def print_saved_evidence(query):
+    # Match explicit issue numbers so a nearby record cannot stand in for the requested one.
+    reference_pattern = r"(?<!\w)#\d+\b|(?<![\w./-])[\w.-]+/[\w.-]+(?![\w./-])"
+    normalized_query = query.casefold()
+    references = set(re.findall(reference_pattern, normalized_query))
+    # Without an identifier, require a literal subject in the user's saved text.
+    subjects = [part.strip() for part in re.findall(r'"([^"\n]+)"', normalized_query)]
+    subjects = [subject for subject in subjects if subject] or [normalized_query]
+    evidence = []
+    for record in ranked_memory_records(query, 10, event_type="interaction"):
+        saved_text, separator, _ = record["text"].partition("\nBot: ")
+        if not separator or not saved_text.startswith("user: "):
+            continue
+        statement = saved_text.removeprefix("user: ")
+        normalized_statement = statement.casefold()
+        if references:
+            matches = references.issubset(
+                re.findall(reference_pattern, normalized_statement)
+            )
+        else:
+            matches = all(subject in normalized_statement for subject in subjects)
+        if matches:
+            evidence.append({"id": record["id"], "saved_user_statement": statement})
+    result = {
+        "status": "saved_evidence" if evidence else "unknown",
+        "evidence": evidence,
+    }
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
 def cmd_memory_consolidate(args):
     from core.memory_scheduler import run_memory_consolidation_sync
 
@@ -1631,7 +1712,7 @@ def build_parser():
     tui = sub.add_parser("tui", help="Start the rich TUI interface.")
     tui.set_defaults(func=cmd_tui)
 
-    ask = sub.add_parser("ask", help="Ask a one-shot prompt and print the response.")
+    ask = sub.add_parser("ask", help="Return saved evidence for a one-shot question.")
     ask.add_argument(
         "--mode",
         default="companion",
@@ -1651,6 +1732,20 @@ def build_parser():
         "--no-save",
         action="store_true",
         help="Do not save this one-shot exchange to memory/history.",
+    )
+    answer_mode = ask.add_mutually_exclusive_group()
+    answer_mode.add_argument(
+        "--current", action="store_true", help="Answer from a versioned fact key."
+    )
+    answer_mode.add_argument(
+        "--memory-only",
+        action="store_true",
+        help="Return saved evidence or unknown (the default).",
+    )
+    answer_mode.add_argument(
+        "--generate",
+        action="store_true",
+        help="Opt in to an open-ended model response.",
     )
     ask.add_argument(
         "--no-tools", action="store_true", help="Disable tool-use for this one-shot."
@@ -1773,8 +1868,22 @@ def build_parser():
     )
     doctor.set_defaults(func=cmd_doctor)
 
-    memory = sub.add_parser("memory", help="Unified memory spine maintenance.")
+    memory = sub.add_parser("memory", help="Recall and maintain saved memory.")
     memory_sub = memory.add_subparsers(dest="memory_command")
+    memory_recall = memory_sub.add_parser(
+        "recall", help="Print exact ranked memory records as JSON without generation."
+    )
+    memory_recall.add_argument("query", nargs="+")
+    memory_recall.add_argument("--limit", type=int, default=3)
+    memory_recall.set_defaults(func=cmd_memory_recall)
+    memory_record = memory_sub.add_parser(
+        "record-fact", help="Record a sourced version of a fact."
+    )
+    memory_record.add_argument("key")
+    memory_record.add_argument("value")
+    memory_record.add_argument("--revision", required=True, type=int)
+    memory_record.add_argument("--source", required=True)
+    memory_record.set_defaults(func=cmd_memory_record_fact)
     memory_consolidate = memory_sub.add_parser(
         "consolidate",
         help="Merge duplicates and prune low-salience episodic memories.",

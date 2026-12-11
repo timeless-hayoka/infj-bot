@@ -227,9 +227,32 @@ uvicorn drift.interfaces.api:app --host 127.0.0.1 --port 8765 --reload
 python interfaces/web_app.py
 ```
 
+The `write_file` agent tool requires `DRIFT_FILE_WRITE_ALLOWLIST` in the
+runtime environment. Set it to a JSON array of exact absolute file paths.
+Remove a path from the deployment configuration and restart DRIFT to revoke
+that grant. The allowlist applies to the `write_file` tool.
+
+For a restricted agent session, set `DRIFT_FILE_ACTION_MODE=1`. This mode
+allows one tool call per turn and displays the tool result directly. Shell,
+terminal, Python, and other execution tools are disabled at dispatch. To
+permit a write, also set `DRIFT_FILE_WRITE_APPROVALS` to a JSON object mapping
+each approved absolute path to the SHA-256 of its approved UTF-8 contents.
+Both the path and the content must match the operator's configuration.
+
 ---
 
 ## Commands
+
+`drift ask` returns verbatim saved user statements and their record IDs, or
+`unknown` when it finds no match. Include a reference such as `#61` or quote
+the subject to match its exact wording. For open-ended writing or explanation,
+use `drift ask --generate --no-tools "Explain eventual consistency"`.
+
+To answer directly from a versioned fact, record it with
+`drift memory record-fact <key> <value> --revision <number> --source <url>`
+and read it with `drift ask --current <key>`. Use a higher revision for a
+newer source update. A missing fact or disagreement at the highest revision
+returns `unknown`. Answers include the source URL and record ID.
 
 | Command | What it does |
 |---------|-------------|

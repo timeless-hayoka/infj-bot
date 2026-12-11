@@ -277,9 +277,15 @@ class MemoryManager:
             ).fetchall()
         return {row["unified_id"]: dict(row) for row in rows}
 
-    def get_contents_by_id(self, ids: list[str]) -> dict[str, str]:
+    def get_contents_by_id(
+        self, ids: list[str], *, event_type: str | None = None
+    ) -> dict[str, str]:
         """Read canonical text for candidates that still exist in SQLite."""
-        return {key: row["content"] for key, row in self._episodic_rows(ids).items()}
+        return {
+            key: row["content"]
+            for key, row in self._episodic_rows(ids).items()
+            if event_type is None or row["event_type"] == event_type
+        }
 
     async def recall(
         self, query: str, limit: int = 20, decay_weight: float = 1.0

@@ -26,3 +26,30 @@ The private route is ChatGPT → tunnel client → `drift.core.private_mcp` → 
 `drift_health` checks the authenticated adapter response without initializing memory, invoking a model or debiting inference quota. The tunnel client's `/readyz` checks client readiness. Neither check exercises a ChatGPT tool invocation. The private MCP wrapper retries an explicit adapter 429 only when a valid `Retry-After` fits within five seconds of total waiting, with at most three attempts. Longer waits and missing or invalid headers produce a sanitized rate-limit error. Adapter diagnostics contain the fixed route, HTTP status and attempt. Startup probes poll for connection failures or 503 and report other statuses immediately. The trial reports local HTTP status and lifecycle events without publishing the tunnel client's raw runtime log. A 429 from ChatGPT or the tunnel control plane is outside the adapter retry path.
 
 Pull requests targeting `anchor` or the private MCP branch can run preflight without tunnel credentials. The live job still requires the dedicated branch, explicit launch, protected environment and restricted credentials.
+
+## Project-scoped memory reads
+
+The internal cloud adapter accepts `POST /projects/{project}/memory/search`
+with `{"query":"release status","limit":5}` and the project's bearer token.
+It returns active records from that project's DRIFT memory store. Project
+tokens authorize one project and do not authorize the legacy operator
+`/memory/search` endpoint.
+
+Configure `DRIFT_PROJECT_MEMORY` as a deployment environment variable. Each
+entry names a dedicated directory and the environment variable holding its
+token. The directory must already contain `unified_memory.db` and
+`chroma.sqlite3` written by the project's DRIFT instance. Use separate,
+operator-controlled directories and unique secrets for each project.
+
+```json
+{
+  "alder": {
+    "directory": "/data/drift-projects/alder",
+    "token_env": "DRIFT_ALDER_READ_TOKEN"
+  }
+}
+```
+
+Projects that have no entry are unavailable. Existing unscoped data is not
+copied into a project store. This endpoint grants access by project, so
+everyone holding the same project token has the same read access.

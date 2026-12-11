@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PHI // DRIFT — Interactive Observatory Demo</title>
-    <meta name="description" content="Explore DRIFT, a 5-layer homeostatic cognitive architecture for persistent, state-aware AI companions. Explore a scripted chat and simulated telemetry in a browser-only demo. No live model or persistent memory is connected.">
+    <meta name="description" content="Explore DRIFT, a 5-layer homeostatic cognitive architecture for persistent, state-aware AI companions. Try scripted chat and simulated telemetry, or start a separate live session with the Anam avatar.">
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -172,7 +172,7 @@
     <h1>PHI // DRIFT</h1>
     <p class="subtitle">Homeostatic Cognitive Architecture for Persistent AI Companionship</p>
     <p id="backend-status" role="status">Backend status: checking…</p>
-    <p>Interactive demonstration only — scripted responses and simulated telemetry. No live AI inference or persistent memory.</p>
+    <p>Try scripted chat and simulated telemetry, or start a separate live session with the Anam avatar.</p>
 </header>
 
 <div class="container">
@@ -415,5 +415,7 @@ async function refreshBackendStatus() {
 refreshBackendStatus();
 setTimeout(playScript, 800);
 </script>
+<anam-agent position="bottom-left" agent-id="f081f9ed-8968-4f4e-bfc4-cfe3b0b97924" api-base-url="https://lab.anam.ai"></anam-agent>
+<script src="https://unpkg.com/@anam-ai/agent-widget" async></script>
 </body>
 </html>
