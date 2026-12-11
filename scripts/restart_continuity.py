@@ -155,6 +155,7 @@ def worker(phase, local_config):
             GeminiProvider,
             LlamaCppProvider,
             OllamaProvider,
+            evidence_block,
             variant_messages,
         )
 
@@ -324,11 +325,12 @@ def worker(phase, local_config):
         assert memory.count_sync("interaction") == before["sqlite"]
         ids = retrieved_memory_keys_var.get()
         assert QUESTION in prompt
-        _, marker, recall_section = prompt.partition("<retrieved_memory_evidence>")
-        assert marker
-        recall_section = recall_section.partition("</retrieved_memory_evidence>")[0]
+        recall_section = (
+            evidence_block(prompt, allow_absent=not before["sqlite"] and not ids) or ""
+        )
+        prompt_without_evidence = prompt.partition("<retrieved_memory_evidence>")[0]
         assert not any(
-            message in system or message in prompt.split(marker, 1)[0]
+            message in system or message in prompt_without_evidence
             for _, message in SETUP
         )
         return {

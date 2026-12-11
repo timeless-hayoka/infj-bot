@@ -323,25 +323,35 @@ def write_json(path, value):
     Path(path).write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
 
 
-def evidence_block(prompt):
+def evidence_block(prompt, *, allow_absent=False):
     start, end = "<retrieved_memory_evidence>", "</retrieved_memory_evidence>"
-    if start not in prompt or end not in prompt:
+    _, opening, remainder = prompt.partition(start)
+    if allow_absent and not opening and end not in prompt:
+        return None
+    block, closing, _ = remainder.partition(end)
+    if not opening or not closing or prompt.count(start) != 1 or prompt.count(end) != 1:
         raise ValueError(
-            "The actual DRIFT prompt has no labeled retrieved evidence block"
+            "The actual DRIFT prompt must have one complete evidence block"
         )
-    return prompt.split(start, 1)[1].split(end, 1)[0].strip()
+    return block.strip()
 
 
 def variant_messages(variant, role, scenario, original_prompt, primary_response=None):
     """Return actual provider messages for one controlled prompt/critic arm."""
     if role == "primary" and variant == "evidence-focused":
-        evidence = evidence_block(original_prompt)
+        evidence = (
+            evidence_block(original_prompt, allow_absent=True)
+            or "No project facts were retrieved."
+        )
         return EVIDENCE_SYSTEM, (
             f"<retrieved_memory_evidence>\n{evidence}\n</retrieved_memory_evidence>\n\n"
             f"QUESTION\n{scenario['question']}"
         )
     if role == "critic" and variant == "evidence-critic":
-        evidence = evidence_block(original_prompt)
+        evidence = (
+            evidence_block(original_prompt, allow_absent=True)
+            or "No project facts were retrieved."
+        )
         return EVIDENCE_CRITIC_SYSTEM, (
             f"QUESTION\n{scenario['question']}\n\n"
             f"RETRIEVED PROJECT FACTS\n{evidence}\n\n"
@@ -967,22 +977,21 @@ def verify_pair(results, scenario):
         "provider model identity is missing or changed across calls",
     )
 
-    def retrieved_evidence(call):
+    def retrieved_evidence(call, *, allow_absent=False):
         user = next(
             message["content"]
             for message in call["request"]["messages"]
             if message["role"] == "user"
         )
-        match = re.search(
-            r"<retrieved_memory_evidence>(.*?)</retrieved_memory_evidence>",
-            user,
-            flags=re.DOTALL,
-        )
-        verify(match is not None, "retrieved evidence block is missing")
-        return match.group(1).strip()
+        try:
+            return evidence_block(user, allow_absent=allow_absent)
+        except ValueError as error:
+            raise AssertionError(
+                f"Continuity evidence check failed: {error}"
+            ) from error
 
     on_evidence = retrieved_evidence(on_call)
-    off_evidence = retrieved_evidence(off_call)
+    off_evidence = retrieved_evidence(off_call, allow_absent=True)
     expected = scenario["expected"]
     project_sections = re.split(r"(?m)^project: ([^\n]+)\n", on_evidence.casefold())
     project_names = project_sections[1::2]
@@ -1038,6 +1047,7 @@ def verify_pair(results, scenario):
     verify(
         off_evidence
         in {
+            None,
             "No project facts were retrieved.",
             "SOURCE: retrieved saved user records\nNo project facts were retrieved.",
         },

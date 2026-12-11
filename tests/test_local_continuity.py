@@ -224,6 +224,18 @@ class LocalContinuityTests(unittest.TestCase):
         for result in results.values():
             result["live_calls"].append(copy.deepcopy(result["live_calls"][0]))
         local.verify_pair(results, scenario)
+        off_message = results["off"]["live_calls"][0]["request"]["messages"][0]
+        off_message["content"] = (
+            "Recent conversation:\n\n\nUser:\n" + scenario["question"]
+        )
+        local.verify_pair(results, scenario)
+        with self.subTest("incomplete evidence block is invalid even with memory off"):
+            off_message["content"] += "\n<retrieved_memory_evidence>"
+            with self.assertRaisesRegex(AssertionError, "one complete evidence block"):
+                local.verify_pair(results, scenario)
+            off_message["content"] = off_message["content"].removesuffix(
+                "\n<retrieved_memory_evidence>"
+            )
         message = results["on"]["live_calls"][0]["request"]["messages"][0]
         with self.subTest("current and superseded values swapped"):
             message["content"] = evidence.replace(
@@ -243,6 +255,11 @@ class LocalContinuityTests(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, "superseded deadline value"):
                 local.verify_pair(results, scenario)
         message["content"] = evidence
+        with self.subTest("missing evidence block is invalid with memory on"):
+            message["content"] = scenario["question"]
+            with self.assertRaisesRegex(AssertionError, "one complete evidence block"):
+                local.verify_pair(results, scenario)
+            message["content"] = evidence
         leaked = copy.deepcopy(results)
         leaked["off"]["memory_context"] = ["update"]
         with self.assertRaises(AssertionError):
@@ -357,6 +374,15 @@ class LocalContinuityTests(unittest.TestCase):
         )
         self.assertIn("Internal Critic", baseline_system)
         self.assertNotIn("PROJECT: Alder", baseline_prompt)
+        for variant, role in (
+            ("evidence-focused", "primary"),
+            ("evidence-critic", "critic"),
+        ):
+            with self.subTest(variant=variant):
+                _, prompt = local.variant_messages(
+                    variant, role, scenario, scenario["question"]
+                )
+                self.assertIn("No project facts were retrieved.", prompt)
 
     def test_production_critic_receives_question_retrieved_evidence_and_draft(self):
         from drift.core.brain import DriftBrain
