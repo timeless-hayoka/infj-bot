@@ -1,0 +1,3 @@
+{"timestamp": "2026-12-12T13:34:41.807624", "mode": "researcher", "emotion": {}, "dissonance": {"score": 0.0}, "user": "My sample appointment is Tuesday.", "bot": "I noted Tuesday."}
+{"timestamp": "2026-12-12T13:34:41.807968", "mode": "researcher", "emotion": {}, "dissonance": {"score": 0.0}, "user": "Correction: the sample appointment moved to Thursday.", "bot": "I noted Thursday."}
+{"timestamp": "2026-12-12T13:34:41.808041", "mode": "researcher", "emotion": {}, "dissonance": {"score": 0.0}, "user": "Not selected: sample gardening schedule.", "bot": "I noted the gardening schedule."}
