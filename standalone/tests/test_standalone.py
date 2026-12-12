@@ -82,6 +82,7 @@ class StandaloneTests(unittest.TestCase):
     def test_other_database_untouched(self):
         with sqlite3.connect(self.db) as conn:
             conn.execute("CREATE TABLE other (id INTEGER)")
+        self.db.chmod(0o600)
         prior = self.db.read_bytes()
         self.assertIn("refusing", self.ingest(status=2).lower())
         self.assertEqual(self.db.read_bytes(), prior)
@@ -98,6 +99,41 @@ class StandaloneTests(unittest.TestCase):
         )
         self.assertEqual(result["type"], "transcript excerpts, not verified facts")
         self.assertEqual(result["matches"][0]["quote"], "I noted Thursday.")
+
+    def test_accepts_non_iso_drift_timestamp_as_written(self):
+        exported = self.root / "legacy.jsonl"
+        row = {
+            "timestamp": "Dec 12, 2026 at 1:00 PM",
+            "user": "Legacy example.",
+            "bot": "Noted.",
+        }
+        exported.write_text(json.dumps(row) + "\n")
+        self.assertEqual(self.ingest(exported, last=1)["imported_turns"], 1)
+        hit = self.call("find", "Legacy")["matches"][0]
+        self.assertEqual(hit["timestamp"], row["timestamp"])
+
+    def test_rejects_existing_nonprivate_database_without_modifying_it(self):
+        self.ingest()
+        prior = self.db.read_bytes()
+        self.db.chmod(0o644)
+        self.assertIn("not private", self.ingest(status=2))
+        self.assertEqual(self.db.read_bytes(), prior)
+        self.assertEqual(self.db.stat().st_mode & 0o777, 0o644)
+
+    def test_rejects_symlink_database_path(self):
+        self.ingest()
+        original = self.db
+        self.db = self.root / "link.sqlite3"
+        self.db.symlink_to(original)
+        self.assertIn("not a link", self.ingest(status=2))
+
+    def test_rejects_directory_writable_by_others(self):
+        shared = self.root / "shared"
+        shared.mkdir()
+        shared.chmod(0o777)
+        self.db = shared / "test.sqlite3"
+        self.assertIn("others cannot write", self.ingest(status=2))
+        self.assertFalse(self.db.exists())
 
     def test_new_db_private_on_posix(self):
         self.ingest()

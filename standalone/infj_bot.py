@@ -9,7 +9,6 @@ import sqlite3
 import stat
 import sys
 from contextlib import closing
-from datetime import datetime
 from pathlib import Path
 
 MAX_FILE = 16 * 1024 * 1024
@@ -59,7 +58,8 @@ def selected(data, first, last):
                 raise ValueError
             if not user.strip() and not bot.strip():
                 raise ValueError
-            datetime.fromisoformat(stamp)
+            if not stamp.strip():
+                raise ValueError
             # Reject lone surrogate characters before any database write.
             user.encode("utf-8")
             bot.encode("utf-8")
@@ -69,19 +69,50 @@ def selected(data, first, last):
     return rows
 
 
+def private_db_info(path):
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise ValueError("Use a regular database file, not a link.")
+    if info.st_uid != os.geteuid() or info.st_mode & 0o077:
+        raise ValueError(
+            "Database is not private to your user. Choose a new file in a private folder."
+        )
+    return info
+
+
 def open_db(path, write=False):
-    if path.exists() and not path.is_file():
-        raise ValueError("Choose a regular INFJ-Bot database file.")
-    if not path.exists():
+    if os.name != "posix":
+        raise ValueError(
+            "Run this pilot on Linux, macOS, or WSL on its Linux filesystem."
+        )
+    parent = path.parent.resolve(strict=True)
+    parent_info = parent.stat()
+    if parent_info.st_uid != os.geteuid() or parent_info.st_mode & 0o022:
+        raise ValueError(
+            "Use a database directory you own that others cannot write to."
+        )
+    path = parent / path.name
+    try:
+        private_db_info(path)
+    except FileNotFoundError:
         if not write:
-            raise ValueError("No INFJ-Bot database exists; import an export first.")
+            raise ValueError(
+                "No INFJ-Bot database exists; import an export first."
+            ) from None
         try:
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         except FileExistsError:
             pass
         else:
             os.close(fd)
-    uri = path.resolve().as_uri() + ("?mode=rw" if write else "?mode=ro")
+        private_db_info(path)
+    # Refuse nonprivate sidecars instead of trusting them during SQLite recovery.
+    for tail in ("-journal", "-wal", "-shm"):
+        try:
+            private_db_info(path.with_name(path.name + tail))
+        except FileNotFoundError:
+            pass
+    uri = path.as_uri() + ("?mode=rw" if write else "?mode=ro")
     conn = sqlite3.connect(uri, uri=True, timeout=10)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA trusted_schema=OFF")
