@@ -2,6 +2,12 @@
 
 *Human Vision. Machine Intelligence. A Future We Build Together.*
 
+## Download INFJ-Bot Standalone
+
+[Download the v0.1.1 ZIP](standalone/INFJ-Bot_Standalone_v0.1.1.zip?raw=true) · [Quickstart and source](standalone/README.md)
+
+This offline pilot lets you import and search selected turns from a DRIFT conversation. It needs Python 3.11+ on Linux or macOS (Windows via WSL) and runs without ANCHOR, API keys, or a package install. Unzip it and follow the two sample commands in the Quickstart. This download is the transcript tool, not the full chat runtime.
+
 PHI // DRIFT is the internal companion and reasoning layer. The flagship evidence-gate repo now lives in [ANCHOR](https://github.com/timeless-hayoka/ANCHOR).
 
 **Portfolio architecture:** [timeless-hayoka/ARCHITECTURE.md](https://github.com/timeless-hayoka/timeless-hayoka/blob/main/ARCHITECTURE.md) — infj-bot owns Trinity engine, dashboard, CLI, and knowledge integration. Canonical local path: `/home/crexs/infj_bot` on branch `anchor`.
