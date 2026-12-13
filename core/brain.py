@@ -792,9 +792,6 @@ class DriftBrain(_BrainGenerationMixin):
                 if primary_text:
                     if request_budget is not None:
                         request_budget.check()
-                    self.history.extend([f"User: {user_input}", f"Bot: {primary_text}"])
-                    if len(self.history) > self._max_history:
-                        self.history = self.history[-self._max_history :]
                 else:
                     self.logger.warning(
                         "HF Pro failed to generate a response. Falling back to governor chain."
@@ -807,9 +804,6 @@ class DriftBrain(_BrainGenerationMixin):
                     )
                     if request_budget is not None:
                         request_budget.check()
-                    self.history.extend([f"User: {user_input}", f"Bot: {primary_text}"])
-                    if len(self.history) > self._max_history:
-                        self.history = self.history[-self._max_history :]
             elif self.sdk == "google.genai" or self.sdk == "google.generativeai":
                 primary_text = self._generate(
                     self.primary_model_name,
@@ -819,9 +813,6 @@ class DriftBrain(_BrainGenerationMixin):
                 )
                 if request_budget is not None:
                     request_budget.check()
-                self.history.extend([f"User: {user_input}", f"Bot: {primary_text}"])
-                if len(self.history) > self._max_history:
-                    self.history = self.history[-self._max_history :]
             else:
                 # Fallback path (Groq, Kimi, or Local)
                 primary_text = self._generate(
@@ -864,17 +855,34 @@ class DriftBrain(_BrainGenerationMixin):
                 "for missing facts. For JSON, preserve the requested keys, allowed values, "
                 "and value types. A JSON null must be unquoted. Omit Markdown fences when "
                 "the user requests raw JSON.",
-                json.dumps({"request_and_context": user_input, "draft": primary_text}),
+                json.dumps({"request_and_context": full_prompt, "draft": primary_text}),
                 temperature=0,
             )
-            return self._check_grounded_response(reviewed)
+            final_text = self._check_grounded_response(reviewed)
         except Exception as exc:
             logging.getLogger(__name__).debug(
                 "Operation failed; applying fallback", exc_info=True
             )
-            return self._check_grounded_response(
+            final_text = self._check_grounded_response(
                 f"{primary_text}\n\n[critic unavailable: {type(exc).__name__}]"
             )
+
+        if request_budget is not None:
+            request_budget.check()
+
+        self.history.extend(
+            [
+                f"User: {user_input}",
+                f"Bot: {final_text}",
+            ]
+        )
+
+        if self._max_history <= 0:
+            self.history.clear()
+        elif len(self.history) > self._max_history:
+            self.history = self.history[-self._max_history :]
+
+        return final_text
 
     @staticmethod
     def _extract_approach(text: str) -> str:

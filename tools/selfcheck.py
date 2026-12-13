@@ -139,7 +139,7 @@ class SelfCheckRunner:
                 if not getattr(result, "healthy", True):
                     max_severity = max(
                         max_severity,
-                        2 if "CRITICAL" in getattr(result, "message", "") else 1,
+                        2,
                     )
                 elif "WARNING" in getattr(result, "message", ""):
                     max_severity = max(max_severity, 1)

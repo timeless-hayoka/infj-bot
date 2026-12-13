@@ -340,7 +340,15 @@ class CognitiveOrchestrator:
                         logger.warning("Circuit breaker OPEN for '%s', skipping", name)
                         continue
                     try:
-                        plugin.run_cycle(context)
+                        if plugin.run_cycle(context) is not True:
+                            breaker.record_failure()
+                            logger.warning(
+                                "Phase %s plugin %s did not complete",
+                                phase_name,
+                                name,
+                            )
+                            continue
+
                         breaker.record_success()
                         executed.append(name)
                         # Submit module's prompt contribution to workspace if available

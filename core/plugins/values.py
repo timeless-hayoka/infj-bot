@@ -230,7 +230,12 @@ def _register():
     )
 
     arch = CognitiveArchitecture()
-    if "values" not in arch.list_plugins():
+    existing = arch.get_plugin("values")
+    if existing is not None:
+        if existing.instance_factory is None:
+            existing.instance_factory = ValueSystem
+        return
+    else:
         arch.register(
             CognitivePlugin(
                 name="values",
