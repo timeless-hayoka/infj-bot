@@ -18,9 +18,7 @@ def test_health_severity(healthy, message, expected):
     runner = SelfCheckRunner()
 
     def check():
-        return runner._make_check(
-            "synthetic", healthy, message, 0
-        )
+        return runner._make_check("synthetic", healthy, message, 0)
 
     runner._checks = {"synthetic": check}
     _, severity = runner.run()

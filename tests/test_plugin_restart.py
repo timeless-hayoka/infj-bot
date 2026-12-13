@@ -1,4 +1,3 @@
-
 import os
 import subprocess
 import sys
@@ -40,6 +39,4 @@ assert callable(plugin.instance_factory), "Factory missing"
             timeout=60,
         )
 
-        assert result.returncode == 0, (
-            f"{phase}: {result.stdout}\n{result.stderr}"
-        )
+        assert result.returncode == 0, f"{phase}: {result.stdout}\n{result.stderr}"

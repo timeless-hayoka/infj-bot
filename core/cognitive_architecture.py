@@ -123,9 +123,7 @@ class CognitivePlugin:
             return False
 
         try:
-            handler = getattr(
-                self.instance, self.cycle_handler, None
-            )
+            handler = getattr(self.instance, self.cycle_handler, None)
 
             if not callable(handler):
                 return False

@@ -6,18 +6,14 @@ from drift.core.memory import DriftMemory
 
 
 def test_duplicate_ranked_ids(tmp_path, monkeypatch):
-    memory = DriftMemory(
-        persist_directory=str(tmp_path)
-    )
+    memory = DriftMemory(persist_directory=str(tmp_path))
 
     memory.save_interaction_sync(
         "synthetic identifier",
         "RESEARCH-4827",
     )
 
-    records = memory.unified_manager.get_recent_sync(
-        "interaction"
-    )
+    records = memory.unified_manager.get_recent_sync("interaction")
 
     assert len(records) == 1
     key = records[0].unified_id
@@ -31,9 +27,7 @@ def test_duplicate_ranked_ids(tmp_path, monkeypatch):
         ],
     )
 
-    context = memory.retrieve_context_ranked(
-        "research identifier"
-    )
+    context = memory.retrieve_context_ranked("research identifier")
 
     assert context.count("RESEARCH-4827") == 1
     assert "obsolete text" not in context

@@ -870,15 +870,17 @@ class DriftBrain(_BrainGenerationMixin):
         if request_budget is not None:
             request_budget.check()
 
-        self.history.extend([
-            f"User: {user_input}",
-            f"Bot: {final_text}",
-        ])
+        self.history.extend(
+            [
+                f"User: {user_input}",
+                f"Bot: {final_text}",
+            ]
+        )
 
         if self._max_history <= 0:
             self.history.clear()
         elif len(self.history) > self._max_history:
-            self.history = self.history[-self._max_history:]
+            self.history = self.history[-self._max_history :]
 
         return final_text
 

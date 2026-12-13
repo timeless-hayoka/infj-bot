@@ -15,9 +15,7 @@ def brain(monkeypatch):
     monkeypatch.setattr(
         being,
         "get_being",
-        lambda: SimpleNamespace(
-            state=SimpleNamespace(energy=0.7)
-        ),
+        lambda: SimpleNamespace(state=SimpleNamespace(energy=0.7)),
     )
 
     b = object.__new__(DriftBrain)
@@ -58,9 +56,7 @@ def test_previous_turn_reaches_next_prompt(brain):
 
     brain.think("What is my identifier?")
 
-    primary_prompt = (
-        brain._generate.call_args_list[0].args[2]
-    )
+    primary_prompt = brain._generate.call_args_list[0].args[2]
     assert "KEVIN-4827" in primary_prompt
 
 
@@ -72,9 +68,7 @@ def test_critic_receives_previous_context(brain):
 
     brain.think("What is my identifier?")
 
-    critic_prompt = (
-        brain._generate.call_args_list[1].args[2]
-    )
+    critic_prompt = brain._generate.call_args_list[1].args[2]
     payload = json.loads(critic_prompt)
 
     assert "KEVIN-4827" in payload["request_and_context"]

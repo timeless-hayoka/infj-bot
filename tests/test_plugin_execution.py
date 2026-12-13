@@ -1,4 +1,3 @@
-
 import pytest
 from drift.core.cognitive_architecture import CognitivePlugin
 
@@ -36,9 +35,7 @@ class InvalidPlugin:
         "non_callable",
     ],
 )
-def test_plugin_execution_result(
-    instance, handler, enabled, expected
-):
+def test_plugin_execution_result(instance, handler, enabled, expected):
     plugin = CognitivePlugin(
         name="execution_probe",
         description="Synthetic regression test",
