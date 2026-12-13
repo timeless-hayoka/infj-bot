@@ -34,6 +34,25 @@ export ANCHOR_ROOT="$(cd ../ANCHOR && pwd)"
 
 Drift MCP tools (`anchor_knowledge_*`) and Trinity pipeline bridges read from `ANCHOR/knowledge/`. Run the MCP server with `./scripts/run_mcp.sh` or use `.cursor/mcp.json` after adjusting paths for your machine.
 
+## Audit correction rules locally
+
+Use the installed `drift` command to try the report with synthetic interactions and an isolated state path.
+
+```bash
+drift memory correction-audit --demo --state-dir ./audit-demo/state \
+  --rules-output ./audit-demo/rules.json --audit-log ./audit-demo/audit.log
+```
+
+For real data, replace `--demo` with `--input interactions.jsonl`. Put one interaction per line in chronological order. Use a unique `interaction_id` and a `user_prompt` on every row. Optional `topic` and `correction_key` values group related exchanges and distinguish separate facts. When two corrections share a key in the same topic, the latest line supplies the proposed directive. Without a key, corrections are grouped by topic.
+
+```json
+{"interaction_id":"chat-42","user_prompt":"Is SQLite using WAL?","topic":"sqlite","correction_key":"journal-mode","user_correction":"Read and report the current journal mode."}
+```
+
+Add `--check` to validate the JSONL, paths, and thresholds before writing. The defaults are three interactions for a topic candidate and one correction for a correction candidate. Set `--state-dir` to the directory containing `being.db`, `homeostasis.db`, and `nexus.db`, or omit it to use INFJ-Bot's configured data root. The audit reports missing databases and journal modes and stops on an integrity error.
+
+The JSON report contains correction text for operator review. Store it locally and use input you are authorized to retain. The command leaves prompts and the memory graph alone. `--anchor-id` records a label for provenance.
+
 ## Internal Companion Story
 
 This repository keeps the AI companion surface, state management, and guardrails that support the ANCHOR flagship. It turns tool signals into structured cases, requires proof before a finding is promoted, and preserves what was tested, what failed, and what remains unverified.
