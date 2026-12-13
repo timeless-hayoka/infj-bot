@@ -11,7 +11,7 @@ fi
 
 echo "=== DRIFT Health Check ==="
 set +e
-python3 tools/selfcheck.py --verbose "$@"
+python3 -m tools.selfcheck --verbose "$@"
 rc=$?
 set -e
 
