@@ -33,6 +33,7 @@ assert callable(plugin.instance_factory), "Factory missing"
     for phase in ("initial registration", "restart"):
         result = subprocess.run(
             [sys.executable, "-c", probe],
+            check=False,
             env=env,
             capture_output=True,
             text=True,

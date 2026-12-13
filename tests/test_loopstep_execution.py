@@ -1,6 +1,5 @@
 
 import pytest
-
 from drift.core.cognitive_architecture import (
     CognitivePlugin,
     LoopStep,

@@ -3,14 +3,13 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-
 from drift.core.brain import DriftBrain
 
 
 @pytest.fixture
 def brain(monkeypatch):
-    from drift.core import brain as module
     from drift.core import being
+    from drift.core import brain as module
 
     monkeypatch.setattr(module, "DRIFT_USE_HF", False)
     monkeypatch.setattr(
