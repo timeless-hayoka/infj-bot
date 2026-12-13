@@ -9,6 +9,9 @@ __path__ = [str(Path(__file__).resolve().parents[2] / "interfaces")]
 
 def __getattr__(name: str) -> Any:
     """Lazily preserve historical CLI exports without preloading ``.cli``."""
+    if name == "main":
+        # Let Python resolve the existing .main submodule, not cli.main.
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     cli = import_module(f"{__name__}.cli")
     try:
         return getattr(cli, name)
