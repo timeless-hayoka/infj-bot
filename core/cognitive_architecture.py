@@ -126,19 +126,30 @@ class CognitivePlugin:
             return random.random() < prob
         return True
 
-    def run_cycle(self, context: CycleContext):
-        """Execute the plugin's cycle method if configured."""
+    def run_cycle(self, context: CycleContext) -> bool:
+        """Return True only when the configured handler completes."""
         if self.instance is None or not self.enabled:
-            return
-        handler_name = self.cycle_handler
-        if handler_name and hasattr(self.instance, handler_name):
-            handler = getattr(self.instance, handler_name)
-            try:
-                handler(context)
-            except Exception:
-                logger.exception(
-                    f"Plugin '{self.name}' cycle handler '{handler_name}' failed"
-                )
+            return False
+
+        if not self.cycle_handler:
+            return False
+
+        try:
+            handler = getattr(self.instance, self.cycle_handler, None)
+
+            if not callable(handler):
+                return False
+
+            handler(context)
+            return True
+
+        except Exception:
+            logger.exception(
+                "Plugin '%s' cycle handler '%s' failed",
+                self.name,
+                self.cycle_handler,
+            )
+            return False
 
     def format_prompt(self) -> str:
         """Get prompt snippet from this plugin if configured."""
@@ -177,8 +188,8 @@ class LoopStep:
     def should_run(self, iteration: int) -> bool:
         return self.plugin.should_run_cycle(iteration)
 
-    def run(self, context: CycleContext):
-        self.plugin.run_cycle(context)
+    def run(self, context: CycleContext) -> bool:
+        return self.plugin.run_cycle(context)
 
 
 @dataclass

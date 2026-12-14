@@ -2,6 +2,12 @@
 
 *Human Vision. Machine Intelligence. A Future We Build Together.*
 
+## Download INFJ-Bot Standalone
+
+[Download the v0.1.1 ZIP](standalone/INFJ-Bot_Standalone_v0.1.1.zip?raw=true) · [Quickstart and source](standalone/README.md)
+
+This offline pilot lets you import and search selected turns from a DRIFT conversation. It needs Python 3.11+ on Linux or macOS (Windows via WSL) and runs without ANCHOR, API keys, or a package install. Unzip it and follow the two sample commands in the Quickstart. This download is the transcript tool, not the full chat runtime.
+
 PHI // DRIFT is the internal companion and reasoning layer. The flagship evidence-gate repo now lives in [ANCHOR](https://github.com/timeless-hayoka/ANCHOR).
 
 **Portfolio architecture:** [timeless-hayoka/ARCHITECTURE.md](https://github.com/timeless-hayoka/timeless-hayoka/blob/main/ARCHITECTURE.md) — infj-bot owns Trinity engine, dashboard, CLI, and knowledge integration. Canonical local path: `/home/crexs/infj_bot` on branch `anchor`.
@@ -33,6 +39,25 @@ export ANCHOR_ROOT="$(cd ../ANCHOR && pwd)"
 ```
 
 Drift MCP tools (`anchor_knowledge_*`) and Trinity pipeline bridges read from `ANCHOR/knowledge/`. Run the MCP server with `./scripts/run_mcp.sh` or use `.cursor/mcp.json` after adjusting paths for your machine.
+
+## Audit correction rules locally
+
+Use the installed `drift` command to try the report with synthetic interactions and an isolated state path.
+
+```bash
+drift memory correction-audit --demo --state-dir ./audit-demo/state \
+  --rules-output ./audit-demo/rules.json --audit-log ./audit-demo/audit.log
+```
+
+For real data, replace `--demo` with `--input interactions.jsonl`. Put one interaction per line in chronological order. Use a unique `interaction_id` and a `user_prompt` on every row. Optional `topic` and `correction_key` values group related exchanges and distinguish separate facts. When two corrections share a key in the same topic, the latest line supplies the proposed directive. Without a key, corrections are grouped by topic.
+
+```json
+{"interaction_id":"chat-42","user_prompt":"Is SQLite using WAL?","topic":"sqlite","correction_key":"journal-mode","user_correction":"Read and report the current journal mode."}
+```
+
+Add `--check` to validate the JSONL, paths, and thresholds before writing. The defaults are three interactions for a topic candidate and one correction for a correction candidate. Set `--state-dir` to the directory containing `being.db`, `homeostasis.db`, and `nexus.db`, or omit it to use INFJ-Bot's configured data root. The audit reports missing databases and journal modes and stops on an integrity error.
+
+The JSON report contains correction text for operator review. Store it locally and use input you are authorized to retain. The command leaves prompts and the memory graph alone. `--anchor-id` records a label for provenance.
 
 ## Internal Companion Story
 

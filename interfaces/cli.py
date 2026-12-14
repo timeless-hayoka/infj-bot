@@ -1688,6 +1688,14 @@ def print_saved_evidence(query):
     return 0
 
 
+def cmd_memory_correction_audit(args):
+    from drift.interfaces.correction_audit import run
+
+    from drift.config_adapter import DATA_DIR
+
+    return run(args, args.state_dir or DATA_DIR)
+
+
 def cmd_memory_consolidate(args):
     from core.memory_scheduler import run_memory_consolidation_sync
 
@@ -1884,6 +1892,14 @@ def build_parser():
     memory_record.add_argument("--revision", required=True, type=int)
     memory_record.add_argument("--source", required=True)
     memory_record.set_defaults(func=cmd_memory_record_fact)
+    from drift.interfaces.correction_audit import configure_parser
+
+    correction_audit = memory_sub.add_parser(
+        "correction-audit",
+        help="Export proposed correction rules and inspect local SQLite state.",
+    )
+    configure_parser(correction_audit)
+    correction_audit.set_defaults(func=cmd_memory_correction_audit)
     memory_consolidate = memory_sub.add_parser(
         "consolidate",
         help="Merge duplicates and prune low-salience episodic memories.",

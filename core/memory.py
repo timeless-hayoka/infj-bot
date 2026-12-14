@@ -374,7 +374,7 @@ class DriftMemory:
                 n_candidates=n_results * 4,
             )
 
-            ranked_ids = [item["id"] for item in results]
+            ranked_ids = list(dict.fromkeys(item["id"] for item in results))
             # SQLite remains authoritative for text and deletion, as in standard recall.
             contents = self.unified_manager.get_contents_by_id(ranked_ids)
             selected = [key for key in ranked_ids if contents.get(key)]
