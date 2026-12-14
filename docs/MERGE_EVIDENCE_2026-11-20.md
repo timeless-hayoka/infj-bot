@@ -102,10 +102,28 @@ separate research workstream:
   modules, database, archive smoke, and export smoke.
 - The API liveness route avoids slow dependency initialization; readiness uses
   a bounded daemon initializer and returns `503` on timeout or failure.
-- Rollback is a normal Git revert of the merge commits. No schema migration or
-  irreversible external write is required by this change set.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:5bfa12ab13897e207d350111a1070400bfb0e27694979855b3fc9f7568146088 -->
+
+- The upgrade copies legacy SQLite state into the canonical databases. Later
+  writes go only to the canonical files. A Git revert alone leaves older code
+  reading its stale legacy files.
+- Before reverting, stop all writers and back up the entire active state root
+  (including Chroma and both sets of SQLite files). For rollback, use a separate
+  copy of that root and use SQLite's backup API to copy each canonical database
+  to the legacy path expected by the reverted revision. By default, map
+  `memory/sqlite/unified_memory.db` to `memory/chroma/unified_memory.db` and
+  `memory/sqlite/homeostasis.db` to `homeostasis.db`, relative to the state root.
+  Check the effective paths if you use a custom Chroma directory or database
+  override. In the rollback copy, move aside the old legacy files and their
+  `-wal` and `-shm` sidecars before installing the backups. Point reverted code
+  at that rollback copy (as the old bind mount for Compose), and verify recent
+  state is readable before allowing writes. Keep the canonical backup intact.
 - Local test state uses temporary `DRIFT_OS_ROOT` storage. Generated logs and
   research outputs are not required to run the application.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Readiness decision
 

@@ -264,6 +264,12 @@ class LocalContinuityTests(unittest.TestCase):
         leaked["off"]["memory_context"] = ["update"]
         with self.assertRaises(AssertionError):
             local.verify_pair(leaked, scenario)
+        missing_call = copy.deepcopy(results)
+        missing_call["off"]["live_calls"].pop()
+        with self.assertRaisesRegex(
+            AssertionError, "expected a primary and critic call"
+        ):
+            local.verify_pair(missing_call, scenario)
         changed = copy.deepcopy(results)
         changed["on"]["live_calls"][0]["request"]["options"]["num_predict"] = 123
         with self.assertRaises(AssertionError):
@@ -348,6 +354,64 @@ class LocalContinuityTests(unittest.TestCase):
         self.assertNotIn("invented", facts)
         self.assertNotIn("unrelated answer", facts)
 
+    def test_multi_project_record_preserves_attribution_and_unmatched_text(self):
+        facts = format_memory_facts(
+            "user: Project Alder uses a CSV export and Project Birch uses a PDF export. "
+            "Project Alder, Project Birch, and Project Cedar delivery day is Friday. "
+            "Project Birch needs approval from Morgan.\nBot: invented approval"
+        )
+        alder, birch = facts.split("PROJECT: Alder\n")[1].split("PROJECT: Birch\n")
+        self.assertIn("CSV (record 1)", alder)
+        self.assertNotIn("PDF", alder)
+        self.assertIn("PDF (record 1)", birch)
+        self.assertIn(
+            "[OTHER USER EVIDENCE]\n- Project Birch needs approval from Morgan. (record 1)",
+            birch,
+        )
+        self.assertIn(
+            "[OTHER RETRIEVED USER EVIDENCE]\n- [RECORD 1] "
+            "Project Alder, Project Birch, and Project Cedar delivery day is Friday.",
+            birch,
+        )
+        self.assertNotIn("[DECISION: DELIVERY DAY]", facts)
+        self.assertNotIn("invented approval", facts)
+
+    def test_deadline_corrections_follow_explicit_chain_in_either_order(self):
+        records = [
+            "Project Alder delivery moved to Thursday. This supersedes Tuesday.",
+            "Project Alder delivery moved to Friday. This supersedes Thursday.",
+        ]
+        for order in (records, records[::-1]):
+            facts = format_memory_facts("\n---\n".join(order))
+            self.assertIn("[DECISION: CURRENT DELIVERY DAY]\n- Friday (record", facts)
+            self.assertIn("Tuesday (superseded by Thursday", facts)
+            self.assertIn("Thursday (superseded by Friday", facts)
+        conflict = format_memory_facts(
+            "\n---\n".join(
+                [
+                    *records,
+                    "Project Alder delivery moved to Monday. This supersedes Thursday.",
+                ]
+            )
+        )
+        self.assertNotIn("[DECISION: CURRENT DELIVERY DAY]", conflict)
+
+    def test_gemini_requires_operator_confirmation_before_either_evaluator(self):
+        from types import SimpleNamespace
+
+        with patch.object(local, "gemini_api_key") as get_key:
+            for evaluator in (local.evaluate_local, local.evaluate_comparison):
+                with self.assertRaisesRegex(
+                    ValueError, "--confirm-gemini-billing-disabled"
+                ):
+                    evaluator(SimpleNamespace(provider="gemini"), harness)
+            get_key.assert_not_called()
+            billing = local.confirm_gemini_billing(
+                SimpleNamespace(confirm_gemini_billing_disabled=True)
+            )
+            self.assertIn("Operator confirmed", billing)
+            self.assertIn("not independently verified", billing)
+
     def test_prompt_and_critic_variants_change_only_the_selected_input(self):
         scenario = {"question": "For Project Alder, what is next?"}
         original = (
@@ -389,13 +453,17 @@ class LocalContinuityTests(unittest.TestCase):
 
         prompt = DriftBrain._evidence_critic_prompt(
             "What is next?",
-            "state noise\n<retrieved_memory_evidence>PROJECT: Alder\n[TASK PROGRESSION] next: deduplicate</retrieved_memory_evidence>",
+            "PROJECT: Alder\n[TASK PROGRESSION] next: deduplicate",
             '{"next":"export"}',
         )
-        self.assertIn("USER REQUEST\nWhat is next?", prompt)
-        self.assertIn("PROJECT: Alder", prompt)
-        self.assertIn('{"next":"export"}', prompt)
-        self.assertNotIn("state noise", prompt)
+        payload = json.loads(prompt)
+        self.assertIn("What is next?", payload["request_and_context"])
+        self.assertIn("PROJECT: Alder", payload["retrieved_evidence"])
+        self.assertEqual(payload["draft"], '{"next":"export"}')
+        empty = DriftBrain._evidence_critic_prompt(
+            "What is next?", None, '{"next":null}'
+        )
+        self.assertIsNone(json.loads(empty)["retrieved_evidence"])
 
 
 if __name__ == "__main__":

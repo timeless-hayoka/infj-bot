@@ -105,6 +105,10 @@ to be rejected by the default 2500-character context tier. Production defaults r
 The model context remains pinned at 8192 tokens; oversized native requests fail rather
 than silently changing the effective cap. The startup mock-SDK fallback was removed.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:4d7af9a16d7f0bd067bc6d5db7eb2f4071b3aa5caf664f0e75757c1b51360dd2 -->
+
 ## Free cloud fallback
 
 This machine has no GPU and the available 0.5B CPU model is too slow for a three-arm,
@@ -112,15 +116,19 @@ This machine has no GPU and the available 0.5B CPU model is too slow for a three
 synthetic evaluation data. It does not fall back to Gemini automatically. Create a
 Google AI Studio API key on a project that remains on the free tier, then put the key
 in the ignored local `.env` file as `GEMINI_API_KEY=...` (or export that variable).
-Never use a billing-enabled project for this run. Free-tier prompts may be used by
+Check that billing is disabled for the project associated with the selected API key.
+Pass `--confirm-gemini-billing-disabled` to attest to that check before inference.
+The harness records operator confirmation and does not independently verify billing. Free-tier prompts may be used by
 Google to improve its products; the scenarios and records here are synthetic.
 
 Run one comparison pair first, then the controlled three-arm comparison:
 
 ```sh
-python scripts/restart_continuity.py --provider gemini --model gemini-3.5-flash-lite --system-prompt scripts/continuity_system_prompt.txt --trials 1 --output results/gemini-alder-smoke
-python scripts/restart_continuity.py --provider gemini --model gemini-3.5-flash-lite --system-prompt scripts/continuity_system_prompt.txt --trials 20 --compare-variants --output results/gemini-continuity-20
+python scripts/restart_continuity.py --provider gemini --confirm-gemini-billing-disabled --model gemini-3.5-flash-lite --system-prompt scripts/continuity_system_prompt.txt --trials 1 --output results/gemini-alder-smoke
+python scripts/restart_continuity.py --provider gemini --confirm-gemini-billing-disabled --model gemini-3.5-flash-lite --system-prompt scripts/continuity_system_prompt.txt --trials 20 --compare-variants --output results/gemini-continuity-20
 ```
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 The Gemini provider fixes temperature 0, top-p 1, seed 42, one candidate, and a 256
 token output cap, with tools and cached content disabled. Google’s API does not expose

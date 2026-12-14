@@ -960,7 +960,23 @@ Use this to clarify inner conflict without pathologizing it.
             self.turn_logs[-1].prompt_chars = budget.total_chars()
             self.turn_logs[-1].prompt_tokens = budget.total_tokens()
 
-        return prompt, emotion, dissonance
+        from drift.core.memory_facts import PromptWithEvidence
+
+        evidence = None
+        for section in budget.tiers["context"].sections:
+            if (
+                section["label"] == "memory"
+                and len(budget.assemble()) <= budget.max_total_chars
+            ):
+                _, start, content = section["text"].partition(
+                    "<retrieved_memory_evidence>"
+                )
+                if start:
+                    evidence = content.removesuffix(
+                        "</retrieved_memory_evidence>"
+                    ).strip()
+                break
+        return PromptWithEvidence(prompt, evidence), emotion, dissonance
 
     # ── Observability ──────────────────────────────────────────────
 

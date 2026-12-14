@@ -421,6 +421,11 @@ def main():
     parser.add_argument(
         "--provider", choices=("ollama", "llama-cpp", "gemini"), default="ollama"
     )
+    parser.add_argument(
+        "--confirm-gemini-billing-disabled",
+        action="store_true",
+        help="Confirm billing is disabled for the project associated with the Gemini API key",
+    )
     parser.add_argument("--model-file", type=Path, help="GGUF file served by llama.cpp")
     parser.add_argument(
         "--system-prompt",

@@ -6,7 +6,7 @@ import re
 import uuid
 from pathlib import Path
 
-from drift.core.config import DRIFT_USE_LOCAL_EMBEDDINGS, PERSIST_DIRECTORY
+from drift.core.config import DRIFT_USE_LOCAL_EMBEDDINGS
 from drift.core.embeddings import (
     LocalEmbeddingFunction,
     SemanticEmbeddingFunction,
@@ -75,9 +75,6 @@ class DriftMemory:
     def __init__(
         self, persist_directory=None, embedding_function=None, use_semantic=True
     ):
-        if persist_directory is None:
-            persist_directory = str(PERSIST_DIRECTORY)
-
         self.use_semantic = use_semantic and not DRIFT_USE_LOCAL_EMBEDDINGS
         if embedding_function is None:
             if DRIFT_USE_LOCAL_EMBEDDINGS:
@@ -92,7 +89,11 @@ class DriftMemory:
         # Phase 4.1/4.3: Initialize Unified Memory Spine directly
         self.unified_manager = MemoryManager(
             chroma_path=persist_directory,
-            db_path=str(Path(persist_directory) / "unified_memory.db"),
+            db_path=(
+                str(Path(persist_directory) / "unified_memory.db")
+                if persist_directory is not None
+                else None
+            ),
         )
 
         # For backwards compatibility with external scripts, expose the collection name

@@ -169,6 +169,39 @@ def test_persistence_defaults_use_canonical_sqlite_directory():
     assert default_memory_db_path() == config_adapter.SQLITE_DIR / "unified_memory.db"
 
 
+def test_drift_memory_shares_canonical_database_but_preserves_isolated_paths(
+    tmp_path, monkeypatch
+):
+    from drift.core.memory import DriftMemory
+    from drift.core.memory_consolidator import MemoryConsolidator
+
+    from drift.core import unified_memory
+
+    legacy_dir = tmp_path / "chroma"
+    legacy_dir.mkdir()
+    legacy_db = legacy_dir / "unified_memory.db"
+    with sqlite3.connect(legacy_db) as conn:
+        conn.execute("CREATE TABLE migration_marker (value TEXT)")
+        conn.execute("INSERT INTO migration_marker VALUES ('legacy')")
+    monkeypatch.setattr(unified_memory, "PERSIST_DIRECTORY", legacy_dir)
+    monkeypatch.setattr(unified_memory, "SQLITE_DIR", tmp_path / "sqlite")
+    memory = DriftMemory()
+    consolidator = MemoryConsolidator(registry_path=tmp_path / "registry.jsonl")
+    isolated = DriftMemory(persist_directory=str(tmp_path / "isolated"))
+    assert memory.unified_manager.db_path == consolidator.manager.db_path
+    assert (
+        Path(memory.unified_manager.db_path) == unified_memory.default_memory_db_path()
+    )
+    with sqlite3.connect(memory.unified_manager.db_path) as conn:
+        assert conn.execute("SELECT value FROM migration_marker").fetchone() == (
+            "legacy",
+        )
+    assert (
+        Path(isolated.unified_manager.db_path)
+        == tmp_path / "isolated" / "unified_memory.db"
+    )
+
+
 def test_cognitive_architecture_connection_closes_after_context(tmp_path):
     from drift.core.cognitive_architecture import _sqlite_connection
 

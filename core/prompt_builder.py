@@ -6,6 +6,7 @@ continue to work without modification.
 """
 
 from drift.core.cognitive_orchestrator import CognitiveOrchestrator
+from drift.core.memory_facts import PromptWithEvidence
 from drift.core.safe_math_integration import (
     active_grounded_math_var,
     inject_grounded_math,
@@ -40,6 +41,8 @@ def build_chat_prompt(
     # DRIFT V2 — math grounding hook
     # Detects math in user_input, computes verified results, prepends
     # a [MATH ENGINE] block to the assembled prompt.
-    prompt, grounded_math = inject_grounded_math(message, prompt)
+    grounded_prompt, grounded_math = inject_grounded_math(message, prompt)
     active_grounded_math_var.set(grounded_math)
-    return prompt, emotion, dissonance
+    if isinstance(prompt, PromptWithEvidence):
+        grounded_prompt = PromptWithEvidence(grounded_prompt, prompt.retrieved_evidence)
+    return grounded_prompt, emotion, dissonance

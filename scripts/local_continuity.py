@@ -423,6 +423,22 @@ class OllamaProvider:
         }
 
 
+OPERATOR_BILLING_CONFIRMATION = (
+    "Operator confirmed that billing is disabled for the selected Google AI Studio "
+    "project; not independently verified"
+)
+
+
+def confirm_gemini_billing(args):
+    if not getattr(args, "confirm_gemini_billing_disabled", False):
+        raise ValueError(
+            "Verify that billing is disabled for the project associated with the "
+            "selected API key, then pass --confirm-gemini-billing-disabled"
+        )
+    gemini_api_key()
+    return OPERATOR_BILLING_CONFIRMATION
+
+
 def gemini_api_key():
     for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
         value = os.environ.get(name)
@@ -483,6 +499,10 @@ class GeminiProvider(OllamaProvider):
     def __init__(self, config):
         self.config = config
         self.calls = 0
+        if config.get("operator_confirmed_billing_disabled") is not True:
+            raise ValueError(
+                "Gemini requires operator confirmation that billing is disabled"
+            )
         _, api_key = gemini_api_key()
         self.client = gemini_client(api_key)
 
@@ -1102,7 +1122,7 @@ def evaluate_local(args, harness):
     if args.provider != "gemini":
         endpoint(args.ollama_url)
     else:
-        gemini_api_key()  # Fail before creating artifacts if the user has not opted in.
+        billing = confirm_gemini_billing(args)
     system_prompt = args.system_prompt.resolve(strict=True)
     if not system_prompt.read_text(encoding="utf-8").strip():
         raise ValueError("System prompt file is empty")
@@ -1155,7 +1175,7 @@ def evaluate_local(args, harness):
             "scoring": "seven-key JSON; optional single fence; normalized field labels; format scored separately",
         }
         if args.provider == "gemini":
-            metadata["billing"] = "Unverified Google AI Studio project billing status"
+            metadata["billing"] = billing
             metadata["privacy"] = (
                 "synthetic evaluation data only; free-tier prompts may be used to improve Google products"
             )
@@ -1211,6 +1231,7 @@ def evaluate_local(args, harness):
                 "digest": model["digest"],
                 "scenario": scenario,
                 "provider": args.provider,
+                "operator_confirmed_billing_disabled": args.provider == "gemini",
                 "system_prompt": str(system_prompt),
                 "variant": args.variant,
                 "artifact_dir": str(common),
@@ -1249,7 +1270,8 @@ def evaluate_local(args, harness):
                 (artifacts / "response.txt").write_text(
                     result["response"], encoding="utf-8"
                 )
-            assert len({seeded["pid"], *(r["pid"] for r in results.values())}) == 3
+            if len({seeded["pid"], *(r["pid"] for r in results.values())}) != 3:
+                raise AssertionError("Seed, ON and OFF must use separate processes")
             verify_pair(results, scenario)
         pair = {
             "scenario": scenario,
@@ -1275,7 +1297,7 @@ def evaluate_comparison(args, harness):
     if args.provider != "gemini":
         endpoint(args.ollama_url)
     else:
-        gemini_api_key()
+        billing = confirm_gemini_billing(args)
     system_prompt = args.system_prompt.resolve(strict=True)
     if not system_prompt.read_text(encoding="utf-8").strip():
         raise ValueError("System prompt file is empty")
@@ -1334,7 +1356,7 @@ def evaluate_comparison(args, harness):
         "scoring": "seven-key JSON; optional single fence; normalized field labels; format scored separately",
     }
     if args.provider == "gemini":
-        metadata["billing"] = "Unverified Google AI Studio project billing status"
+        metadata["billing"] = billing
         metadata["privacy"] = (
             "synthetic evaluation data only; free-tier prompts may be used to improve Google products"
         )
@@ -1385,6 +1407,7 @@ def evaluate_comparison(args, harness):
                 "digest": model["digest"],
                 "scenario": scenario,
                 "provider": args.provider,
+                "operator_confirmed_billing_disabled": args.provider == "gemini",
                 "system_prompt": str(system_prompt),
                 "variant": "current",
                 "artifact_dir": str(setup_dir),
@@ -1431,7 +1454,8 @@ def evaluate_comparison(args, harness):
                     (artifacts / "response.txt").write_text(
                         result["response"], encoding="utf-8"
                     )
-                assert len({seeded["pid"], *(r["pid"] for r in results.values())}) == 3
+                if len({seeded["pid"], *(r["pid"] for r in results.values())}) != 3:
+                    raise AssertionError("Seed, ON and OFF must use separate processes")
                 verify_pair(results, scenario)
                 pair = {
                     "scenario": scenario,
