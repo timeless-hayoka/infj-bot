@@ -50,6 +50,13 @@ def test_local_turn_is_recorded(brain):
     ]
 
 
+def test_history_records_reviewed_response_instead_of_draft(brain):
+    brain._generate.side_effect = ["Unverified draft", "Reviewed answer"]
+
+    assert brain.think("Check this") == "Reviewed answer"
+    assert brain.history[-1] == "Bot: Reviewed answer"
+
+
 def test_previous_turn_reaches_next_prompt(brain):
     brain.think("My identifier is KEVIN-4827")
     brain._generate.reset_mock()

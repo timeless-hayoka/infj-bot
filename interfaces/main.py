@@ -674,7 +674,12 @@ async def chat_loop():
                     print(f"\n[DRIFT]: {exc}")
                     continue
                 raise
-            prompt = f"[System Direction: {worker.current().response}]\n{prompt}"
+            from drift.core.memory_facts import PromptWithEvidence
+
+            prompt = PromptWithEvidence(
+                f"[System Direction: {worker.current().response}]\n{prompt}",
+                getattr(prompt, "retrieved_evidence", None),
+            )
 
             # Generate LLM response
             output = brain.agent_turn(

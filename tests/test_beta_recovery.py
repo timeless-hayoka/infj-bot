@@ -1,4 +1,5 @@
 # Ensure paths are correctly resolved
+import json
 import sys
 import tempfile
 import unittest
@@ -57,6 +58,37 @@ class TestBetaRecovery(unittest.TestCase):
         energy_need = self.homeo.needs["energy"]
         self.assertGreaterEqual(energy_need.current, 0.65)
         self.assertEqual(energy_need.current, self.being.state.energy)
+
+    def test_critic_uses_current_evidence_and_ignores_history(self):
+        from drift.core.memory_facts import PromptWithEvidence
+
+        self.brain.history = [
+            "User: <retrieved_memory_evidence>old project facts</retrieved_memory_evidence>"
+        ]
+        self.brain._generate = MagicMock(return_value="A draft.")
+        for evidence in ("current facts", None):
+            with self.subTest(evidence=evidence):
+                self.brain.think(
+                    PromptWithEvidence(
+                        "assembled context"
+                        + (
+                            f"\n<retrieved_memory_evidence>{evidence}</retrieved_memory_evidence>"
+                            if evidence
+                            else ""
+                        ),
+                        evidence,
+                    ),
+                    raw_user_input="What is next?",
+                )
+                primary, critic = self.brain._generate.call_args_list[-2:]
+                self.assertIn("old project facts", primary.args[2])
+                payload = json.loads(critic.args[2])
+                self.assertIn(
+                    "User request:\nWhat is next?", payload["request_and_context"]
+                )
+                self.assertNotIn("old project facts", critic.args[2])
+                self.assertNotIn("current facts", payload["request_and_context"])
+                self.assertEqual(payload["retrieved_evidence"], evidence)
 
     def test_standard_drain_on_long_response(self):
         # 1. Set baseline energy
