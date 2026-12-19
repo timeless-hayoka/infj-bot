@@ -932,10 +932,16 @@ class _BrainGenerationMixin:
     plus the module-level config flags from your current brain.py."""
 
     def _build_governor(self) -> RateGovernor:
-        def cache_get(key: str) -> str | None:
+        def _cache_disabled() -> bool:
             import os
 
             if os.getenv("DRIFT_BYPASS_CACHE") == "1":
+                return True
+            flag = os.getenv("DRIFT_GEN_CACHE_ENABLED", "true").strip().lower()
+            return flag in ("0", "false", "no", "off")
+
+        def cache_get(key: str) -> str | None:
+            if _cache_disabled():
                 return None
             if self._disk_cache is not None:
                 try:
@@ -950,6 +956,8 @@ class _BrainGenerationMixin:
             return v
 
         def cache_set(key: str, val: str) -> None:
+            if _cache_disabled():
+                return
             self._gen_cache[key] = val
             self._gen_cache.move_to_end(key)
             while len(self._gen_cache) > self._gen_cache_size:

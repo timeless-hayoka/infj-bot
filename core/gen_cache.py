@@ -1,14 +1,26 @@
 import logging
+import os
 import sqlite3
 import time
 from pathlib import Path
-from typing import Optional
+
+
+def _default_cache_path() -> Path:
+    os_root = os.getenv("DRIFT_OS_ROOT")
+    if os_root:
+        return Path(os_root).expanduser() / "drift_gen_cache.sqlite3"
+    try:
+        from drift.config_adapter import DATA_DIR
+
+        return Path(DATA_DIR) / "drift_gen_cache.sqlite3"
+    except (ImportError, OSError):
+        return Path.home() / ".drift" / "drift_gen_cache.sqlite3"
 
 
 class DiskGenCache:
     def __init__(self, path: Path | None = None, max_entries: int = 1024):
         if path is None:
-            path = Path.home() / ".drift" / "drift_gen_cache.sqlite3"
+            path = _default_cache_path()
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.max_entries = max_entries
