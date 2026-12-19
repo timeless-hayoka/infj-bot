@@ -1699,9 +1699,9 @@ def cmd_memory_correction_audit(args):
 def cmd_memory_doctor(args):
     from drift.interfaces.memory_doctor import run
 
-    from drift.config_adapter import CHROMA_DIR, DATA_DIR, RELIABILITY_DB
+    from drift.config_adapter import CHROMA_DIR, HOMEOSTASIS_DB, RELIABILITY_DB
 
-    return run(args, DATA_DIR, CHROMA_DIR, RELIABILITY_DB)
+    return run(args, Path(HOMEOSTASIS_DB).parent, CHROMA_DIR, RELIABILITY_DB)
 
 
 def cmd_memory_consolidate(args):

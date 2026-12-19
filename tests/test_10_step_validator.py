@@ -65,3 +65,15 @@ def test_10_step_validator_catches_syntax_error(tmp_path: Path) -> None:
     assert py_report["passed_all"] == 0
     assert len(py_report["failures"]) == 1
     assert py_report["failures"][0]["checks"]["1_syntax"]["passed"] is False
+
+
+def test_10_step_validator_does_not_exclude_ancestor_lib_dir(tmp_path: Path) -> None:
+    mod = _load_validator_module()
+    target = tmp_path / "lib" / "project"
+    target.mkdir(parents=True)
+    (target / "ok.py").write_text('"""Ok module."""\n\nVALUE = 1\n', encoding="utf-8")
+
+    validator = mod.DeepValidator(str(target), mode="fast")
+    report = validator.execute()
+    assert report["python"]["total_files"] == 1
+    assert report["python"]["passed_all"] == 1

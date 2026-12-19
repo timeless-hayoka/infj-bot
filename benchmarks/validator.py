@@ -81,7 +81,7 @@ def validate_dataset(dataset_path: Path | str) -> list[dict[str, Any]]:
 
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         return [
             _check(
                 "dataset:parse",
@@ -241,7 +241,7 @@ def validate_dmu_results(
 
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         return [
             _check(
                 "dmu_results:parse",
@@ -265,11 +265,29 @@ def validate_dmu_results(
 
     missing_methods = [m for m in EXPECTED_DMU_METHODS if m not in methods]
     cases_count = summary.get("cases")
+    results_list = payload.get("results")
     struct_errors: list[str] = []
-    if not isinstance(cases_count, int) or cases_count < 1:
+    if (
+        not isinstance(cases_count, int)
+        or isinstance(cases_count, bool)
+        or cases_count < 1
+    ):
         struct_errors.append("summary.cases must be an integer >= 1")
     if missing_methods:
         struct_errors.append(f"Missing ranker methods: {', '.join(missing_methods)}")
+    if not isinstance(results_list, list):
+        struct_errors.append("results must be a list of case records")
+    elif isinstance(cases_count, int) and len(results_list) != cases_count:
+        struct_errors.append(
+            f"results length ({len(results_list)}) != summary.cases ({cases_count})"
+        )
+    else:
+        for idx, rec in enumerate(results_list):
+            if not isinstance(rec, dict) or not str(rec.get("case_id", "")).strip():
+                struct_errors.append(
+                    f"results[{idx}] must be an object with non-empty case_id"
+                )
+                break
 
     checks.append(
         _check(
@@ -331,11 +349,11 @@ def validate_dmu_results(
             if not trace_files:
                 trace_errors.append(f"No trace JSON files found in {method_dir}")
                 continue
-            for tf in trace_files[:5]:
+            for tf in trace_files:
                 inspected += 1
                 try:
                     tpayload = json.loads(tf.read_text(encoding="utf-8"))
-                except (OSError, json.JSONDecodeError) as exc:
+                except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
                     trace_errors.append(f"{tf.name}: invalid JSON ({exc})")
                     continue
                 if not isinstance(tpayload, dict):
@@ -356,7 +374,7 @@ def validate_dmu_results(
                     trace_errors.append(
                         f"{tf.name}: non-sequential ranks in decompositions"
                     )
-                for d in decomps[:5]:
+                for d in decomps:
                     if not isinstance(d, dict) or not _is_finite_number(
                         d.get("final_dmu_score")
                     ):
@@ -380,6 +398,17 @@ def validate_dmu_results(
     return checks
 
 
+EXPECTED_DRIFT_SECTIONS = (
+    "health",
+    "math",
+    "consistency",
+    "memory",
+    "pedi",
+    "dii",
+    "homeostasis",
+)
+
+
 def validate_drift_benchmark_results(results_json: Path | str) -> list[dict[str, Any]]:
     """Validate a DRIFT benchmark suite JSON artifact."""
     path = Path(results_json).expanduser().resolve()
@@ -395,7 +424,7 @@ def validate_drift_benchmark_results(results_json: Path | str) -> list[dict[str,
 
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         return [
             _check(
                 "drift_results:parse",
@@ -415,6 +444,15 @@ def validate_drift_benchmark_results(results_json: Path | str) -> list[dict[str,
             )
         ]
 
+    section_errors: list[str] = []
+    for section in EXPECTED_DRIFT_SECTIONS:
+        if section not in payload:
+            section_errors.append(f"Missing expected section: {section}")
+        elif not isinstance(payload[section], dict):
+            section_errors.append(
+                f"Section `{section}` must be a JSON object, got {type(payload[section]).__name__}"
+            )
+
     bad_numbers: list[str] = []
 
     def _walk(node: Any, prefix: str) -> None:
@@ -428,14 +466,15 @@ def validate_drift_benchmark_results(results_json: Path | str) -> list[dict[str,
             bad_numbers.append(f"{prefix}={node}")
 
     _walk(payload, "")
+    all_errors = section_errors + [f"Non-finite number: {n}" for n in bad_numbers]
     return [
         _check(
             "drift_results:integrity",
-            len(bad_numbers) == 0,
-            f"Validated DRIFT benchmark payload ({len(payload)} top-level keys, all numeric values finite)."
-            if not bad_numbers
-            else f"Found non-finite numeric values: {', '.join(bad_numbers)}",
-            errors=bad_numbers,
+            len(all_errors) == 0,
+            f"Validated DRIFT benchmark payload ({len(EXPECTED_DRIFT_SECTIONS)} sections, all numeric values finite)."
+            if not all_errors
+            else f"{len(all_errors)} integrity error(s) in DRIFT benchmark payload.",
+            errors=all_errors,
             metrics={"path": str(path), "keys": sorted(payload.keys())},
         )
     ]

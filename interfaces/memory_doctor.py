@@ -90,8 +90,17 @@ def _check_result(
 def _check_state_dir(state_dir: Path, *, apply_fix: bool) -> dict[str, Any]:
     if not state_dir.exists():
         if apply_fix:
-            state_dir.mkdir(parents=True, exist_ok=True)
-            os.chmod(state_dir, 0o700)
+            try:
+                state_dir.mkdir(parents=True, exist_ok=True)
+                os.chmod(state_dir, 0o700)
+            except OSError as exc:
+                return _check_result(
+                    "state_dir",
+                    "fail",
+                    f"Failed to create state directory {state_dir}: {exc}",
+                    critical=True,
+                    metrics={"path": str(state_dir), "error": str(exc)},
+                )
             return _check_result(
                 "state_dir",
                 "pass",
@@ -128,7 +137,16 @@ def _check_state_dir(state_dir: Path, *, apply_fix: bool) -> dict[str, Any]:
     mode = stat.S_IMODE(state_dir.stat().st_mode)
     if mode & stat.S_IWOTH:
         if apply_fix:
-            os.chmod(state_dir, mode & ~stat.S_IWOTH)
+            try:
+                os.chmod(state_dir, mode & ~stat.S_IWOTH)
+            except OSError as exc:
+                return _check_result(
+                    "state_dir",
+                    "fail",
+                    f"Failed to tighten permissions on {state_dir}: {exc}",
+                    critical=True,
+                    metrics={"path": str(state_dir), "error": str(exc)},
+                )
             return _check_result(
                 "state_dir",
                 "pass",
@@ -170,10 +188,19 @@ def _inspect_sqlite_db(
 
     if not db_path.exists():
         if apply_fix and initialize_if_missing:
-            db_path.parent.mkdir(parents=True, exist_ok=True)
-            with closing(sqlite3.connect(str(db_path))) as conn:
-                conn.execute("PRAGMA journal_mode=WAL")
-                conn.commit()
+            try:
+                db_path.parent.mkdir(parents=True, exist_ok=True)
+                with closing(sqlite3.connect(str(db_path))) as conn:
+                    conn.execute("PRAGMA journal_mode=WAL")
+                    conn.commit()
+            except (OSError, sqlite3.DatabaseError) as exc:
+                return _check_result(
+                    label,
+                    "fail",
+                    f"Failed to initialize {db_path.name}: {exc}",
+                    critical=True,
+                    metrics={"path": str(db_path), "error": str(exc)},
+                )
             return _check_result(
                 label,
                 "pass",
@@ -291,7 +318,20 @@ def _check_chroma_store(chroma_dir: Path, *, apply_fix: bool) -> dict[str, Any]:
 
     if not chroma_dir.exists():
         if apply_fix:
-            chroma_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                chroma_dir.mkdir(parents=True, exist_ok=True)
+            except OSError as exc:
+                return _check_result(
+                    "chroma_store",
+                    "fail",
+                    f"Failed to create ChromaDB directory {chroma_dir}: {exc}",
+                    critical=True,
+                    metrics={
+                        "path": str(chroma_dir),
+                        "chromadb_installed": True,
+                        "error": str(exc),
+                    },
+                )
             return _check_result(
                 "chroma_store",
                 "pass",
@@ -426,7 +466,16 @@ def _check_reliability_health(
 
     if not reliability_db.exists():
         if apply_fix:
-            _init_reliability_schema(reliability_db)
+            try:
+                _init_reliability_schema(reliability_db)
+            except (OSError, sqlite3.DatabaseError) as exc:
+                return _check_result(
+                    "memory_reliability",
+                    "fail",
+                    f"Failed to initialize memory reliability schema: {exc}",
+                    critical=True,
+                    metrics={"path": str(reliability_db), "error": str(exc)},
+                )
             return _check_result(
                 "memory_reliability",
                 "pass",

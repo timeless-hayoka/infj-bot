@@ -129,7 +129,7 @@ def test_dmu_results_validator_catches_out_of_bounds_metrics(tmp_path: Path) -> 
                 },
             },
         },
-        "results": [],
+        "results": [{"case_id": f"case-00{i}"} for i in range(1, 5)],
     }
     path = tmp_path / "bad_dmu.json"
     path.write_text(json.dumps(bad_results), encoding="utf-8")
@@ -172,7 +172,7 @@ def test_dmu_trace_validator_handles_non_dict_decomposition_entry(
                 for m in ("cosine", "recent", "dmu", "guarded", "rrf")
             },
         },
-        "results": [],
+        "results": [{"case_id": "case-001"}],
     }
     results_path = tmp_path / "dmu_retrieval_results_test.json"
     results_path.write_text(json.dumps(results), encoding="utf-8")
@@ -192,4 +192,21 @@ def test_dmu_trace_validator_handles_non_dict_decomposition_entry(
     checks = {
         c["name"]: c for c in validate_dmu_results(results_path, traces_dir=traces_root)
     }
+    assert checks["dmu_results:structure"]["ok"] is True
     assert checks["dmu_results:trace_bundles"]["ok"] is False
+
+
+def test_validators_handle_invalid_utf8_and_missing_drift_sections(
+    tmp_path: Path,
+) -> None:
+    from benchmarks.validator import validate_drift_benchmark_results
+
+    bad_utf8 = tmp_path / "bad_utf8.json"
+    bad_utf8.write_bytes(b"\xff\xfe\xfd")
+    assert validate_dataset(bad_utf8)[0]["ok"] is False
+    assert validate_dmu_results(bad_utf8)[0]["ok"] is False
+    assert validate_drift_benchmark_results(bad_utf8)[0]["ok"] is False
+
+    incomplete_drift = tmp_path / "incomplete_drift.json"
+    incomplete_drift.write_text(json.dumps({"unexpected": 1}), encoding="utf-8")
+    assert validate_drift_benchmark_results(incomplete_drift)[0]["ok"] is False

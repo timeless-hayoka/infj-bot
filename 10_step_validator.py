@@ -38,7 +38,7 @@ class DeepValidator:
         }
 
     def _find_tool(self, name: str) -> str | None:
-        venv_candidate = Path(sys.executable).resolve().parent / name
+        venv_candidate = Path(sys.executable).parent / name
         if venv_candidate.is_file() and os.access(venv_candidate, os.X_OK):
             return str(venv_candidate)
         return shutil.which(name)
@@ -88,8 +88,8 @@ class DeepValidator:
         import ast
 
         try:
-            tree = ast.parse(filepath.read_text(encoding="utf-8"))
-        except (OSError, SyntaxError):
+            tree = ast.parse(filepath.read_bytes(), filename=str(filepath))
+        except (OSError, SyntaxError, UnicodeDecodeError, ValueError):
             return True
         for node in ast.walk(tree):
             if isinstance(
@@ -97,6 +97,14 @@ class DeepValidator:
             ):
                 doc = ast.get_docstring(node)
                 if doc and ">>>" in doc:
+                    return True
+            elif isinstance(node, ast.Assign):
+                if any(
+                    isinstance(t, ast.Name) and t.id == "__test__" for t in node.targets
+                ):
+                    return True
+            elif isinstance(node, ast.AnnAssign):
+                if isinstance(node.target, ast.Name) and node.target.id == "__test__":
                     return True
         return False
 
@@ -358,8 +366,9 @@ class DeepValidator:
     def execute(self):
         for ext, lang in self.supported.items():
             for file in self.target_dir.rglob(f"*{ext}"):
+                rel_parts = file.relative_to(self.target_dir).parts
                 if any(
-                    x in file.parts
+                    x in rel_parts
                     for x in [
                         ".git",
                         "node_modules",
