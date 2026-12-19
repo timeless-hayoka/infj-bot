@@ -227,8 +227,17 @@ class DriftBrain(_BrainGenerationMixin):
         self._inflight_lock = threading.Lock()
         self._request_budget_local = threading.local()
         # persistent disk cache
+        import os
+
+        cache_enabled = (
+            os.getenv("DRIFT_GEN_CACHE_ENABLED", "true").strip().lower()
+            not in ("0", "false", "no", "off")
+            and os.getenv("DRIFT_BYPASS_CACHE") != "1"
+        )
         if disk_cache is not None:
             self._disk_cache = disk_cache
+        elif not cache_enabled:
+            self._disk_cache = None
         else:
             try:
                 self._disk_cache = DiskGenCache(max_entries=self._gen_cache_size * 4)
@@ -237,7 +246,6 @@ class DriftBrain(_BrainGenerationMixin):
                     "Operation failed; applying fallback", exc_info=True
                 )
                 self._disk_cache = None
-        import os
 
         use_glen = DRIFT_USE_GLEN or (
             DRIFT_FAST_MODE and self._prefer_local and self._use_local_fallback
@@ -592,6 +600,21 @@ class DriftBrain(_BrainGenerationMixin):
         return "\n".join(phenom)
 
     def get_system_instruction(self, user_input: str = "") -> str:
+        import os
+
+        if os.getenv("DRIFT_COMPACT_SYSTEM_PROMPT", "").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+            "on",
+        ):
+            return (
+                "Answer directly and accurately using only the supplied evidence. "
+                "Follow exact output format instructions with no conversational filler "
+                "or Markdown code fences. If the evidence does not contain the answer, "
+                "return UNKNOWN."
+            )
+
         prompt_template = INFJ_SYSTEM_PROMPT
 
         # 1. active_mode
@@ -780,13 +803,26 @@ class DriftBrain(_BrainGenerationMixin):
         max_tokens = max(100, int(1000 * prev_energy))
 
         # Logic chain: inject previous reasoning attempts
-        chain_block = self.chain_navigator.get_prompt_block(user_input)
-        history_context = "\n".join(self.history[-6:])
-        full_prompt = (
-            f"Recent conversation:\n{history_context}\n\n{chain_block}\n\nUser:\n{user_input}"
-            if chain_block
-            else f"Recent conversation:\n{history_context}\n\nUser:\n{user_input}"
+        import os
+
+        compact_mode = os.getenv("DRIFT_COMPACT_SYSTEM_PROMPT", "").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+            "on",
         )
+        chain_block = (
+            "" if compact_mode else self.chain_navigator.get_prompt_block(user_input)
+        )
+        history_context = "\n".join(self.history[-6:])
+        if compact_mode and not history_context and not chain_block:
+            full_prompt = user_input
+        else:
+            full_prompt = (
+                f"Recent conversation:\n{history_context}\n\n{chain_block}\n\nUser:\n{user_input}"
+                if chain_block
+                else f"Recent conversation:\n{history_context}\n\nUser:\n{user_input}"
+            )
 
         try:
             # High-tier logic: Try HF Pro for complex reasoning if enabled

@@ -121,13 +121,70 @@ class OllamaBridge(BaseLocalBridge):
             )
             raise LocalLLMError(f"Failed to list models: {exc}")
 
+    @staticmethod
+    def _build_options(
+        temperature: float | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        env_temp = os.getenv("DRIFT_LOCAL_TEMPERATURE")
+        if temperature is not None:
+            resolved_temp = float(temperature)
+        elif env_temp is not None and env_temp.strip() != "":
+            resolved_temp = float(env_temp)
+        else:
+            resolved_temp = 0.7
+
+        options: dict[str, Any] = {"temperature": resolved_temp}
+
+        top_p = kwargs.get("top_p")
+        if top_p is None:
+            env_top_p = os.getenv("DRIFT_LOCAL_TOP_P")
+            if env_top_p is not None and env_top_p.strip() != "":
+                top_p = float(env_top_p)
+        if top_p is not None:
+            options["top_p"] = float(top_p)
+
+        seed = kwargs.get("seed")
+        if seed is None:
+            env_seed = os.getenv("DRIFT_LOCAL_SEED")
+            if env_seed is not None and env_seed.strip() != "":
+                seed = int(env_seed)
+        if seed is not None:
+            options["seed"] = int(seed)
+
+        num_ctx = kwargs.get("num_ctx")
+        if num_ctx is None:
+            env_ctx = os.getenv("DRIFT_LOCAL_NUM_CTX")
+            if env_ctx is not None and env_ctx.strip() != "":
+                num_ctx = int(env_ctx)
+        if num_ctx is not None:
+            options["num_ctx"] = int(num_ctx)
+
+        num_thread = kwargs.get("num_thread")
+        if num_thread is None:
+            env_thread = os.getenv("DRIFT_LOCAL_NUM_THREAD")
+            if env_thread is not None and env_thread.strip() != "":
+                num_thread = int(env_thread)
+        if num_thread is not None:
+            options["num_thread"] = int(num_thread)
+
+        env_predict = os.getenv("DRIFT_LOCAL_NUM_PREDICT")
+        max_tok = kwargs.get("max_tokens") or kwargs.get("max_output_tokens")
+        if env_predict is not None and env_predict.strip() != "":
+            options["num_predict"] = int(env_predict)
+        elif max_tok is not None:
+            options["num_predict"] = int(max_tok)
+
+        return options
+
     def chat(
         self,
         messages: list[dict[str, str]],
         model: str | None = None,
         system: str | None = None,
         stream: bool = False,
-        temperature: float = 0.7,
+        temperature: float | None = None,
+        **kwargs: Any,
     ) -> str:
         """Synchronous chat completion."""
         if not self.is_available():
@@ -139,7 +196,7 @@ class OllamaBridge(BaseLocalBridge):
                 model=m,
                 messages=messages,
                 stream=False,
-                options={"temperature": temperature},
+                options=self._build_options(temperature=temperature, **kwargs),
             )
             return resp["message"]["content"]
         except LocalLLMError:
@@ -155,7 +212,8 @@ class OllamaBridge(BaseLocalBridge):
         messages: list[dict[str, str]],
         model: str | None = None,
         system: str | None = None,
-        temperature: float = 0.7,
+        temperature: float | None = None,
+        **kwargs: Any,
     ) -> Generator[str, None, None]:
         """Streaming chat completion."""
         if not self.is_available():
@@ -167,7 +225,7 @@ class OllamaBridge(BaseLocalBridge):
                 model=m,
                 messages=messages,
                 stream=True,
-                options={"temperature": temperature},
+                options=self._build_options(temperature=temperature, **kwargs),
             )
             for chunk in stream:
                 text = chunk["message"]["content"]
@@ -187,7 +245,7 @@ class OllamaBridge(BaseLocalBridge):
         model: str | None = None,
         system: str | None = None,
         stream: bool = False,
-        temperature: float = 0.7,
+        temperature: float | None = None,
         **kwargs: Any,
     ) -> str:
         """Raw generate (non-chat)."""
@@ -196,13 +254,7 @@ class OllamaBridge(BaseLocalBridge):
         m = model or self.model
         try:
             assert self._client is not None
-            options = {"temperature": temperature}
-            if "top_p" in kwargs and kwargs["top_p"] is not None:
-                options["top_p"] = float(kwargs["top_p"])
-            max_tok = kwargs.get("max_tokens") or kwargs.get("max_output_tokens")
-            if max_tok is not None:
-                options["num_predict"] = int(max_tok)
-
+            options = self._build_options(temperature=temperature, **kwargs)
             resp = self._client.generate(
                 model=m,
                 prompt=prompt,
@@ -224,7 +276,7 @@ class OllamaBridge(BaseLocalBridge):
         prompt: str,
         model: str | None = None,
         system: str | None = None,
-        temperature: float = 0.7,
+        temperature: float | None = None,
         **kwargs: Any,
     ) -> Generator[str, None, None]:
         if not self.is_available():
@@ -232,13 +284,7 @@ class OllamaBridge(BaseLocalBridge):
         m = model or self.model
         try:
             assert self._client is not None
-            options = {"temperature": temperature}
-            if "top_p" in kwargs and kwargs["top_p"] is not None:
-                options["top_p"] = float(kwargs["top_p"])
-            max_tok = kwargs.get("max_tokens") or kwargs.get("max_output_tokens")
-            if max_tok is not None:
-                options["num_predict"] = int(max_tok)
-
+            options = self._build_options(temperature=temperature, **kwargs)
             stream = self._client.generate(
                 model=m,
                 prompt=prompt,
