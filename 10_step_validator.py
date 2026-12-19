@@ -9,6 +9,7 @@ Supports Fast Mode vs Deep Mode to prevent execution bottlenecks.
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 from collections import defaultdict
@@ -19,7 +20,7 @@ from typing import Any
 
 class DeepValidator:
     def __init__(self, target_dir: str, mode: str = "deep"):
-        self.target_dir = Path(target_dir)
+        self.target_dir = Path(target_dir).resolve()
         self.mode = mode.lower()  # "fast" or "deep"
         self.report = defaultdict(
             lambda: {
@@ -36,11 +37,42 @@ class DeepValidator:
             ".js": "javascript",
         }
 
-    def run_command(self, cmd: list[str], cwd: Path | None = None) -> tuple[bool, str]:
+    def _find_tool(self, name: str) -> str | None:
+        venv_candidate = Path(sys.executable).resolve().parent / name
+        if venv_candidate.is_file() and os.access(venv_candidate, os.X_OK):
+            return str(venv_candidate)
+        return shutil.which(name)
+
+    def _forge_bin(self) -> str:
+        return shutil.which("forge") or "/home/crexs/.foundry/bin/forge"
+
+    def _package_module_info(self, filepath: Path) -> tuple[Path, str] | None:
+        resolved = filepath.resolve()
+        if not (resolved.parent / "__init__.py").is_file():
+            return None
+        parts: list[str] = []
+        if resolved.name != "__init__.py":
+            parts.append(resolved.stem)
+        current = resolved.parent
+        while (current / "__init__.py").is_file() and current.name.isidentifier():
+            parts.append(current.name)
+            current = current.parent
+        if not parts:
+            return None
+        parts.reverse()
+        return current, ".".join(parts)
+
+    def run_command(
+        self,
+        cmd: list[str],
+        cwd: Path | None = None,
+        env: dict[str, str] | None = None,
+    ) -> tuple[bool, str]:
         try:
             res = subprocess.run(
                 cmd,
                 cwd=cwd or self.target_dir,
+                env=env,
                 capture_output=True,
                 text=True,
                 timeout=10,
@@ -52,6 +84,46 @@ class DeepValidator:
         except FileNotFoundError:
             return False, f"Command not found: {cmd[0]}"
 
+    def _has_doctests(self, filepath: Path) -> bool:
+        import ast
+
+        try:
+            tree = ast.parse(filepath.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError):
+            return True
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                doc = ast.get_docstring(node)
+                if doc and ">>>" in doc:
+                    return True
+        return False
+
+    def _run_doctest(self, filepath: Path) -> tuple[bool, str]:
+        if not self._has_doctests(filepath):
+            return True, "No doctests defined."
+        pkg_info = self._package_module_info(filepath)
+        if pkg_info is None:
+            return self.run_command([sys.executable, "-m", "doctest", str(filepath)])
+        pkg_root, mod_name = pkg_info
+        env = os.environ.copy()
+        existing = env.get("PYTHONPATH", "")
+        paths = [p for p in existing.split(os.pathsep) if p]
+        root_str = str(pkg_root)
+        if root_str not in paths:
+            paths.insert(0, root_str)
+        env["PYTHONPATH"] = os.pathsep.join(paths)
+        script = (
+            "import doctest, importlib, sys; "
+            "mod = importlib.import_module(sys.argv[1]); "
+            "res = doctest.testmod(mod, verbose=False); "
+            "sys.exit(0 if res.failed == 0 else 1)"
+        )
+        return self.run_command(
+            [sys.executable, "-c", script, mod_name],
+            cwd=pkg_root,
+            env=env,
+        )
+
     def validate_python_file(self, filepath: Path) -> dict[str, Any]:
         """Runs validation layers based on selected mode."""
         checks = {}
@@ -62,41 +134,54 @@ class DeepValidator:
         # --- FAST MODE CHECKS ---
 
         # 1. Native Syntax
-        ok, out = self.run_command(["python3", "-m", "py_compile", str(filepath)])
+        ok, out = self.run_command([sys.executable, "-m", "py_compile", str(filepath)])
         checks["1_syntax"] = {"passed": ok, "output": out.strip()}
         if not ok:
             passed = False
 
         # 2. AST Parseability
-        ast_cmd = ["python3", "-c", f'import ast; ast.parse(open("{filepath}").read())']
+        ast_cmd = [
+            sys.executable,
+            "-c",
+            "import ast, pathlib, sys; ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'))",
+            str(filepath),
+        ]
         ok, out = self.run_command(ast_cmd)
         checks["2_ast_structure"] = {"passed": ok, "output": out.strip()}
         if not ok:
             passed = False
 
-        # 5. Dead Code / Fast Linting (flake8)
-        ok, out = self.run_command(["flake8", "--select=F401,F841", str(filepath)])
+        # 5. Dead Code / Fast Linting (prefer ruff from project toolchain, fallback to flake8)
+        ruff_bin = self._find_tool("ruff")
+        if ruff_bin:
+            ok, out = self.run_command([ruff_bin, "check", str(filepath)])
+        else:
+            ok, out = self.run_command(["flake8", "--select=F401,F841", str(filepath)])
         checks["5_dead_code"] = {"passed": ok, "output": out.strip()}
 
         # 10. Behavioral Tests (Fast check if requested, but we run it in both)
         if "test" in filepath.name:
-            ok, out = self.run_command(["pytest", "-q", str(filepath)])
+            ok, out = self.run_command(
+                [sys.executable, "-m", "pytest", "-q", str(filepath)]
+            )
         else:
-            ok, out = self.run_command(["python3", "-m", "doctest", str(filepath)])
+            ok, out = self._run_doctest(filepath)
         checks["10_behavioral_tests"] = {"passed": ok, "output": out.strip()}
 
         # --- DEEP MODE CHECKS ---
         if self.mode == "deep":
             # 3. Type Checking
+            mypy_bin = self._find_tool("mypy") or "mypy"
             ok, out = self.run_command(
-                ["mypy", "--ignore-missing-imports", str(filepath)]
+                [mypy_bin, "--ignore-missing-imports", str(filepath)]
             )
             checks["3_type_consistency"] = {"passed": ok, "output": out.strip()}
             if not ok and "Command not found" not in out:
                 passed = False
 
             # 4. Security Scan
-            ok, out = self.run_command(["bandit", "-q", "-f", "custom", str(filepath)])
+            bandit_bin = self._find_tool("bandit") or "bandit"
+            ok, out = self.run_command([bandit_bin, "-q", "-f", "custom", str(filepath)])
             checks["4_security_scan"] = {"passed": ok, "output": out.strip()}
             if not ok:
                 security_flags += 1
@@ -115,9 +200,10 @@ class DeepValidator:
 
             # 8. Dependency Resolution Dry-Run
             import_cmd = [
-                "python3",
+                sys.executable,
                 "-c",
-                f'import py_compile; py_compile.compile("{filepath}")',
+                "import py_compile, sys; py_compile.compile(sys.argv[1], doraise=True)",
+                str(filepath),
             ]
             ok, out = self.run_command(import_cmd)
             checks["8_dependency_resolution"] = {"passed": ok, "output": out.strip()}
@@ -157,17 +243,14 @@ class DeepValidator:
         passed = True
         security_flags = 0
         complexity_score = 0
+        forge_bin = self._forge_bin()
 
         # 1. Formatting
-        ok, out = self.run_command(
-            ["/home/crexs/.foundry/bin/forge", "fmt", "--check", str(filepath)]
-        )
+        ok, out = self.run_command([forge_bin, "fmt", "--check", str(filepath)])
         checks["1_formatting"] = {"passed": ok, "output": out.strip()}
 
         # 2. Compilation / AST (Fast)
-        ok, out = self.run_command(
-            ["/home/crexs/.foundry/bin/forge", "build", "--silent"]
-        )
+        ok, out = self.run_command([forge_bin, "build", "--silent"])
         checks["2_compilation"] = {"passed": ok, "output": out.strip()[:200]}
         if not ok:
             passed = False
@@ -191,7 +274,7 @@ class DeepValidator:
             if "t.sol" in filepath.name or "test.sol" in filepath.name:
                 ok, out = self.run_command(
                     [
-                        "/home/crexs/.foundry/bin/forge",
+                        forge_bin,
                         "test",
                         "--match-path",
                         str(filepath),
@@ -277,6 +360,7 @@ class DeepValidator:
                         ".git",
                         "node_modules",
                         "venv",
+                        ".venv",
                         "__pycache__",
                         "out",
                         "cache",

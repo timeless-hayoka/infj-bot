@@ -7,13 +7,25 @@ Generates a consolidated report and exits with non-zero code on failure threshol
 """
 
 import logging
+import os
 import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
 
-EVAL_DIR = Path(__file__).parent
+EVAL_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = EVAL_DIR.parent
+
+
+def _build_subprocess_env() -> dict[str, str]:
+    env = os.environ.copy()
+    existing = env.get("PYTHONPATH", "")
+    root = str(PROJECT_ROOT)
+    paths = [p for p in existing.split(os.pathsep) if p]
+    if root not in paths:
+        paths.insert(0, root)
+    env["PYTHONPATH"] = os.pathsep.join(paths)
+    return env
 
 
 def run_eval(script: str, name: str) -> dict:
@@ -26,6 +38,7 @@ def run_eval(script: str, name: str) -> dict:
             text=True,
             timeout=120,
             cwd=PROJECT_ROOT,
+            env=_build_subprocess_env(),
             check=False,
         )
         status = (
@@ -68,6 +81,7 @@ def main():
             text=True,
             timeout=60,
             cwd=PROJECT_ROOT,
+            env=_build_subprocess_env(),
             check=False,
         )
         stress_status = "PASS" if stress.returncode == 0 else "FAIL"

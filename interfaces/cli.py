@@ -1696,6 +1696,14 @@ def cmd_memory_correction_audit(args):
     return run(args, args.state_dir or DATA_DIR)
 
 
+def cmd_memory_doctor(args):
+    from drift.interfaces.memory_doctor import run
+
+    from drift.config_adapter import CHROMA_DIR, DATA_DIR, RELIABILITY_DB
+
+    return run(args, DATA_DIR, CHROMA_DIR, RELIABILITY_DB)
+
+
 def cmd_memory_consolidate(args):
     from core.memory_scheduler import run_memory_consolidation_sync
 
@@ -1900,6 +1908,16 @@ def build_parser():
     )
     configure_parser(correction_audit)
     correction_audit.set_defaults(func=cmd_memory_correction_audit)
+    from drift.interfaces.memory_doctor import (
+        configure_parser as configure_memory_doctor,
+    )
+
+    memory_doctor = memory_sub.add_parser(
+        "doctor",
+        help="Check SQLite integrity/WAL, ChromaDB store health, and memory reliability.",
+    )
+    configure_memory_doctor(memory_doctor)
+    memory_doctor.set_defaults(func=cmd_memory_doctor)
     memory_consolidate = memory_sub.add_parser(
         "consolidate",
         help="Merge duplicates and prune low-salience episodic memories.",
