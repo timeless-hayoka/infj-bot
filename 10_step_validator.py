@@ -92,7 +92,9 @@ class DeepValidator:
         except (OSError, SyntaxError):
             return True
         for node in ast.walk(tree):
-            if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            if isinstance(
+                node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+            ):
                 doc = ast.get_docstring(node)
                 if doc and ">>>" in doc:
                     return True
@@ -181,7 +183,9 @@ class DeepValidator:
 
             # 4. Security Scan
             bandit_bin = self._find_tool("bandit") or "bandit"
-            ok, out = self.run_command([bandit_bin, "-q", "-f", "custom", str(filepath)])
+            ok, out = self.run_command(
+                [bandit_bin, "-q", "-f", "custom", str(filepath)]
+            )
             checks["4_security_scan"] = {"passed": ok, "output": out.strip()}
             if not ok:
                 security_flags += 1

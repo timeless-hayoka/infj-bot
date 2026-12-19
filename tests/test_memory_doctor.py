@@ -9,7 +9,11 @@ from contextlib import closing
 from pathlib import Path
 
 from drift.core.memory_reliability import MemoryReliabilityEngine
-from drift.interfaces.memory_doctor import CORE_DATABASES, run_memory_doctor
+from drift.interfaces.memory_doctor import (
+    CORE_DATABASES,
+    RELIABILITY_DB_NAME,
+    run_memory_doctor,
+)
 
 
 def _create_healthy_state(state_dir: Path, chroma_dir: Path) -> Path:
@@ -18,14 +22,14 @@ def _create_healthy_state(state_dir: Path, chroma_dir: Path) -> Path:
     chroma_dir.mkdir(parents=True, exist_ok=True)
 
     for db_name in CORE_DATABASES:
-        if db_name == "memory_reliability.db":
+        if db_name == RELIABILITY_DB_NAME:
             continue
         with closing(sqlite3.connect(str(state_dir / db_name))) as conn:
             conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("CREATE TABLE IF NOT EXISTS probe (id INTEGER PRIMARY KEY)")
             conn.commit()
 
-    rel_db = state_dir / "memory_reliability.db"
+    rel_db = state_dir / RELIABILITY_DB_NAME
     MemoryReliabilityEngine(db_path=rel_db)
     with closing(sqlite3.connect(str(rel_db))) as conn:
         conn.execute("PRAGMA journal_mode=WAL")
@@ -80,6 +84,8 @@ def test_memory_doctor_fix_repairs_fresh_state_to_100(tmp_path: Path) -> None:
     assert repaired["health_score"] == 100
     assert repaired["summary"]["warnings"] == 0
     assert repaired["summary"]["failures"] == 0
+    assert (state_dir / RELIABILITY_DB_NAME).is_file()
+    assert any(c["name"] == f"sqlite:{RELIABILITY_DB_NAME}" for c in repaired["checks"])
 
 
 def test_memory_doctor_detects_corrupt_sqlite_db(tmp_path: Path) -> None:
@@ -121,6 +127,66 @@ def test_memory_doctor_rejects_symlinked_database(tmp_path: Path) -> None:
     assert report["healthy"] is False
     nexus_check = next(c for c in report["checks"] if c["name"] == "sqlite:nexus.db")
     assert nexus_check["status"] == "fail"
+
+
+def test_memory_doctor_rejects_explicit_symlinked_reliability_db(
+    tmp_path: Path,
+) -> None:
+    state_dir = tmp_path / "state"
+    chroma_dir = tmp_path / "chroma"
+    _create_healthy_state(state_dir, chroma_dir)
+
+    outside = tmp_path / "outside_rel.db"
+    with closing(sqlite3.connect(str(outside))) as conn:
+        conn.execute("CREATE TABLE t (id INTEGER)")
+        conn.commit()
+    rel_link = state_dir / RELIABILITY_DB_NAME
+    rel_link.unlink()
+    rel_link.symlink_to(outside)
+
+    report = run_memory_doctor(
+        state_dir=state_dir,
+        chroma_dir=chroma_dir,
+        reliability_db=rel_link,
+        apply_fix=True,
+    )
+    assert report["healthy"] is False
+    sqlite_rel = next(
+        c for c in report["checks"] if c["name"] == f"sqlite:{RELIABILITY_DB_NAME}"
+    )
+    rel_health = next(c for c in report["checks"] if c["name"] == "memory_reliability")
+    assert sqlite_rel["status"] == "fail"
+    assert rel_health["status"] == "fail"
+
+
+def test_memory_doctor_fix_preserves_and_reports_existing_reliability_rows(
+    tmp_path: Path,
+) -> None:
+    state_dir = tmp_path / "state"
+    chroma_dir = tmp_path / "chroma"
+    rel_db = _create_healthy_state(state_dir, chroma_dir)
+
+    # Drop one table while keeping an unresolved contradiction in the other.
+    with closing(sqlite3.connect(str(rel_db))) as conn:
+        conn.execute(
+            "INSERT INTO contradictions (memory_a_id, memory_b_id, contradiction_type, severity, detected_at, resolution) "
+            "VALUES ('m1', 'm2', 'factual', 0.8, '2026-12-19T00:00:00', 'unresolved')"
+        )
+        conn.execute("DROP TABLE memory_reliability")
+        conn.commit()
+
+    report = run_memory_doctor(
+        state_dir=state_dir,
+        chroma_dir=chroma_dir,
+        reliability_db=rel_db,
+        apply_fix=True,
+        strict=True,
+    )
+    assert report["healthy"] is False
+    rel_check = next(c for c in report["checks"] if c["name"] == "memory_reliability")
+    assert rel_check["status"] == "warn"
+    assert rel_check["metrics"]["repaired"] is True
+    assert rel_check["metrics"]["unresolved_contradictions"] == 1
 
 
 def test_memory_doctor_warns_on_unresolved_contradictions(tmp_path: Path) -> None:
@@ -180,3 +246,4 @@ def test_memory_doctor_cli_json_and_fix(tmp_path: Path) -> None:
     assert payload["health_score"] == 100
     assert payload["summary"]["warnings"] == 0
     assert payload["summary"]["failures"] == 0
+    assert payload["reliability_db"].endswith(f"/{RELIABILITY_DB_NAME}")

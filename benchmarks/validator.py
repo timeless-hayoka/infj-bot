@@ -33,11 +33,17 @@ REQUIRED_CASE_FIELDS = (
 )
 EXPECTED_DMU_METHODS = ("cosine", "recent", "dmu", "guarded", "rrf")
 EXPECTED_TRACE_METHODS = ("dmu", "guarded", "rrf")
-DEFAULT_DATASET_PATH = Path(__file__).resolve().parent / "v2_opaque_labels" / "dataset.json"
+DEFAULT_DATASET_PATH = (
+    Path(__file__).resolve().parent / "v2_opaque_labels" / "dataset.json"
+)
 
 
 def _is_finite_number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    )
 
 
 def _check(
@@ -129,7 +135,9 @@ def validate_dataset(dataset_path: Path | str) -> list[dict[str, Any]]:
 
         missing = [f for f in REQUIRED_CASE_FIELDS if f not in case]
         if missing:
-            schema_errors.append(f"Case index {idx} missing fields: {', '.join(missing)}")
+            schema_errors.append(
+                f"Case index {idx} missing fields: {', '.join(missing)}"
+            )
             continue
 
         case_id = str(case["case_id"]).strip()
@@ -143,14 +151,26 @@ def validate_dataset(dataset_path: Path | str) -> list[dict[str, Any]]:
         if not isinstance(case["turn_index"], int) or case["turn_index"] < 1:
             schema_errors.append(f"{case_id}: turn_index must be an integer >= 1")
 
-        for str_field in ("session_id", "category", "mode", "query", "correct_memory_id", "expected_answer"):
+        for str_field in (
+            "session_id",
+            "category",
+            "mode",
+            "query",
+            "correct_memory_id",
+            "expected_answer",
+        ):
             if not isinstance(case[str_field], str) or not case[str_field].strip():
-                schema_errors.append(f"{case_id}: {str_field} must be a non-empty string")
+                schema_errors.append(
+                    f"{case_id}: {str_field} must be a non-empty string"
+                )
 
         if not isinstance(case["psc_alert_dims"], list) or not case["psc_alert_dims"]:
             schema_errors.append(f"{case_id}: psc_alert_dims must be a non-empty list")
 
-        if "gold_memory_id" in case and case["gold_memory_id"] != case["correct_memory_id"]:
+        if (
+            "gold_memory_id" in case
+            and case["gold_memory_id"] != case["correct_memory_id"]
+        ):
             schema_errors.append(
                 f"{case_id}: gold_memory_id ({case['gold_memory_id']}) != correct_memory_id ({case['correct_memory_id']})"
             )
@@ -158,7 +178,9 @@ def validate_dataset(dataset_path: Path | str) -> list[dict[str, Any]]:
         if "opaque" in dataset_version.lower():
             expected = str(case["expected_answer"]).strip()
             query = str(case["query"])
-            if expected and re.search(rf"\b{re.escape(expected)}\b", query, re.IGNORECASE):
+            if expected and re.search(
+                rf"\b{re.escape(expected)}\b", query, re.IGNORECASE
+            ):
                 leakage_errors.append(
                     f"{case_id}: expected_answer `{expected}` leaked in query text"
                 )
@@ -301,7 +323,9 @@ def validate_dmu_results(
         for method in EXPECTED_TRACE_METHODS:
             method_dir = resolved_traces / method
             if not method_dir.is_dir():
-                trace_errors.append(f"Missing trace directory for method `{method}`: {method_dir}")
+                trace_errors.append(
+                    f"Missing trace directory for method `{method}`: {method_dir}"
+                )
                 continue
             trace_files = sorted(method_dir.glob(f"case-*_{method}_*.json"))
             if not trace_files:
@@ -314,18 +338,31 @@ def validate_dmu_results(
                 except (OSError, json.JSONDecodeError) as exc:
                     trace_errors.append(f"{tf.name}: invalid JSON ({exc})")
                     continue
+                if not isinstance(tpayload, dict):
+                    trace_errors.append(f"{tf.name}: trace root must be a JSON object")
+                    continue
                 if tpayload.get("method") != method:
-                    trace_errors.append(f"{tf.name}: method mismatch ({tpayload.get('method')})")
+                    trace_errors.append(
+                        f"{tf.name}: method mismatch ({tpayload.get('method')})"
+                    )
                 decomps = tpayload.get("decompositions")
                 if not isinstance(decomps, list) or not decomps:
-                    trace_errors.append(f"{tf.name}: decompositions must be a non-empty list")
+                    trace_errors.append(
+                        f"{tf.name}: decompositions must be a non-empty list"
+                    )
                     continue
                 ranks = [d.get("rank") for d in decomps if isinstance(d, dict)]
                 if ranks != list(range(1, len(decomps) + 1)):
-                    trace_errors.append(f"{tf.name}: non-sequential ranks in decompositions")
+                    trace_errors.append(
+                        f"{tf.name}: non-sequential ranks in decompositions"
+                    )
                 for d in decomps[:5]:
-                    if not _is_finite_number(d.get("final_dmu_score")):
-                        trace_errors.append(f"{tf.name}: non-finite final_dmu_score")
+                    if not isinstance(d, dict) or not _is_finite_number(
+                        d.get("final_dmu_score")
+                    ):
+                        trace_errors.append(
+                            f"{tf.name}: invalid or non-finite decomposition entry"
+                        )
                         break
 
         checks.append(

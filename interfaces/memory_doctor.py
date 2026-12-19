@@ -21,11 +21,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+RELIABILITY_DB_NAME = "reliability.db"
 CORE_DATABASES = (
     "being.db",
     "homeostasis.db",
     "nexus.db",
-    "memory_reliability.db",
+    RELIABILITY_DB_NAME,
 )
 
 
@@ -47,7 +48,7 @@ def configure_parser(parser) -> None:
         "--reliability-db",
         type=Path,
         default=None,
-        help="Path to memory_reliability.db (defaults to <state-dir>/memory_reliability.db).",
+        help="Path to reliability.db (defaults to <state-dir>/reliability.db).",
     )
     parser.add_argument(
         "--fix",
@@ -189,13 +190,19 @@ def _inspect_sqlite_db(
             "warn",
             f"Database not yet initialized: {db_path}",
             fix_hint="Start INFJ-Bot once or pass --fix to initialize WAL state.",
-            metrics={"path": str(db_path), "integrity": "missing", "journal_mode": None},
+            metrics={
+                "path": str(db_path),
+                "integrity": "missing",
+                "journal_mode": None,
+            },
         )
 
     try:
         with closing(sqlite3.connect(str(db_path))) as conn:
             row = conn.execute("PRAGMA integrity_check").fetchone()
-            integrity = str(row[0]).strip().lower() if row and row[0] is not None else "unknown"
+            integrity = (
+                str(row[0]).strip().lower() if row and row[0] is not None else "unknown"
+            )
             if integrity != "ok":
                 return _check_result(
                     label,
@@ -207,11 +214,19 @@ def _inspect_sqlite_db(
                 )
 
             jrow = conn.execute("PRAGMA journal_mode").fetchone()
-            journal_mode = str(jrow[0]).strip().lower() if jrow and jrow[0] is not None else "unknown"
+            journal_mode = (
+                str(jrow[0]).strip().lower()
+                if jrow and jrow[0] is not None
+                else "unknown"
+            )
             repaired = False
             if journal_mode != "wal" and apply_fix:
                 jrow = conn.execute("PRAGMA journal_mode=WAL").fetchone()
-                journal_mode = str(jrow[0]).strip().lower() if jrow and jrow[0] is not None else journal_mode
+                journal_mode = (
+                    str(jrow[0]).strip().lower()
+                    if jrow and jrow[0] is not None
+                    else journal_mode
+                )
                 conn.commit()
                 repaired = journal_mode == "wal"
 
@@ -309,7 +324,11 @@ def _check_chroma_store(chroma_dir: Path, *, apply_fix: bool) -> dict[str, Any]:
         try:
             with closing(sqlite3.connect(str(chroma_sqlite))) as conn:
                 row = conn.execute("PRAGMA integrity_check").fetchone()
-                integrity = str(row[0]).strip().lower() if row and row[0] is not None else "unknown"
+                integrity = (
+                    str(row[0]).strip().lower()
+                    if row and row[0] is not None
+                    else "unknown"
+                )
                 if integrity != "ok":
                     return _check_result(
                         "chroma_store",
@@ -392,7 +411,19 @@ def _init_reliability_schema(reliability_db: Path) -> None:
         conn.commit()
 
 
-def _check_reliability_health(reliability_db: Path, *, apply_fix: bool) -> dict[str, Any]:
+def _check_reliability_health(
+    reliability_db: Path, *, apply_fix: bool
+) -> dict[str, Any]:
+    if reliability_db.is_symlink():
+        return _check_result(
+            "memory_reliability",
+            "fail",
+            f"Refusing symlinked reliability database: {reliability_db}",
+            critical=True,
+            fix_hint="Replace symlink with a regular SQLite file inside the state directory.",
+            metrics={"path": str(reliability_db)},
+        )
+
     if not reliability_db.exists():
         if apply_fix:
             _init_reliability_schema(reliability_db)
@@ -412,10 +443,11 @@ def _check_reliability_health(reliability_db: Path, *, apply_fix: bool) -> dict[
             "memory_reliability",
             "warn",
             f"Memory reliability DB not initialized: {reliability_db}",
-            fix_hint="Run `drift memory doctor --fix` to initialize memory_reliability.db.",
+            fix_hint=f"Run `drift memory doctor --fix` to initialize {reliability_db.name}.",
             metrics={"path": str(reliability_db)},
         )
 
+    repaired = False
     try:
         with closing(sqlite3.connect(str(reliability_db))) as conn:
             tables = {
@@ -428,28 +460,23 @@ def _check_reliability_health(reliability_db: Path, *, apply_fix: bool) -> dict[
             if not required.issubset(tables):
                 if apply_fix:
                     _init_reliability_schema(reliability_db)
+                    repaired = True
+                else:
+                    missing = sorted(required - tables)
                     return _check_result(
                         "memory_reliability",
-                        "pass",
-                        f"Repaired missing reliability tables in {reliability_db.name}.",
+                        "warn",
+                        f"Missing tables in {reliability_db.name}: {', '.join(missing)}",
+                        fix_hint="Run `drift memory doctor --fix` to initialize missing tables.",
                         metrics={
                             "path": str(reliability_db),
-                            "total_memories": 0,
-                            "unresolved_contradictions": 0,
-                            "projection_flags": 0,
-                            "repaired": True,
+                            "missing_tables": missing,
                         },
                     )
-                missing = sorted(required - tables)
-                return _check_result(
-                    "memory_reliability",
-                    "warn",
-                    f"Missing tables in {reliability_db.name}: {', '.join(missing)}",
-                    fix_hint="Run `drift memory doctor --fix` to initialize missing tables.",
-                    metrics={"path": str(reliability_db), "missing_tables": missing},
-                )
 
-            total = int(conn.execute("SELECT COUNT(*) FROM memory_reliability").fetchone()[0])
+            total = int(
+                conn.execute("SELECT COUNT(*) FROM memory_reliability").fetchone()[0]
+            )
             low_rel = int(
                 conn.execute(
                     "SELECT COUNT(*) FROM memory_reliability WHERE current_reliability < 0.35"
@@ -480,22 +507,38 @@ def _check_reliability_health(reliability_db: Path, *, apply_fix: bool) -> dict[
         "low_reliability_count": low_rel,
         "projection_flags": projections,
         "unresolved_contradictions": unresolved,
+        "repaired": repaired,
     }
     if unresolved > 0:
+        detail = f"{unresolved} unresolved memory contradiction(s) across {total} tracked memories."
+        if repaired:
+            detail += " [missing tables repaired]"
         return _check_result(
             "memory_reliability",
             "warn",
-            f"{unresolved} unresolved memory contradiction(s) across {total} tracked memories.",
+            detail,
             fix_hint="Review and resolve contradictions via MemoryReliabilityEngine.resolve_contradiction().",
             metrics=metrics,
         )
 
+    detail = (
+        f"Reliability healthy: {total} tracked memories, "
+        f"0 unresolved contradictions, {projections} projection flag(s)."
+    )
+    if repaired:
+        detail += " [missing tables repaired]"
     return _check_result(
         "memory_reliability",
         "pass",
-        f"Reliability healthy: {total} tracked memories, 0 unresolved contradictions, {projections} projection flag(s).",
+        detail,
         metrics=metrics,
     )
+
+
+def _normalize_db_path(path: Path | str) -> Path:
+    """Resolve parent directory without dereferencing a final-component symlink."""
+    expanded = Path(path).expanduser()
+    return expanded.parent.resolve() / expanded.name
 
 
 def run_memory_doctor(
@@ -510,9 +553,9 @@ def run_memory_doctor(
     resolved_state = Path(state_dir).expanduser().resolve()
     resolved_chroma = Path(chroma_dir).expanduser().resolve()
     resolved_reliability = (
-        Path(reliability_db).expanduser().resolve()
+        _normalize_db_path(reliability_db)
         if reliability_db is not None
-        else resolved_state / "memory_reliability.db"
+        else resolved_state / RELIABILITY_DB_NAME
     )
 
     checks: list[dict[str, Any]] = []
@@ -521,12 +564,12 @@ def run_memory_doctor(
     for db_name in CORE_DATABASES:
         db_path = (
             resolved_reliability
-            if db_name == "memory_reliability.db"
+            if db_name == RELIABILITY_DB_NAME
             else resolved_state / db_name
         )
         checks.append(
             _inspect_sqlite_db(
-                f"sqlite:{db_name}",
+                f"sqlite:{db_path.name}",
                 db_path,
                 apply_fix=apply_fix,
                 initialize_if_missing=True,
@@ -577,14 +620,19 @@ def _print_text_report(report: dict[str, Any]) -> None:
             print(f"    Fix: {check['fix_hint']}")
 
 
-def run(args, default_state_dir: Path, default_chroma_dir: Path, default_reliability_db: Path) -> int:
+def run(
+    args,
+    default_state_dir: Path,
+    default_chroma_dir: Path,
+    default_reliability_db: Path,
+) -> int:
     """CLI entrypoint for `drift memory doctor`."""
     state_dir = args.state_dir or default_state_dir
     chroma_dir = args.chroma_dir or default_chroma_dir
     if args.reliability_db is not None:
         reliability_db = args.reliability_db
     elif args.state_dir is not None:
-        reliability_db = args.state_dir / "memory_reliability.db"
+        reliability_db = args.state_dir / RELIABILITY_DB_NAME
     else:
         reliability_db = default_reliability_db
 

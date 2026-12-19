@@ -63,7 +63,14 @@ def test_dmu_results_and_traces_end_to_end_100_percent(tmp_path: Path) -> None:
     repo_root = Path(__file__).resolve().parents[1]
     bench_script = repo_root / "scripts" / "dmu_retrieval_benchmark.py"
     proc = subprocess.run(
-        [sys.executable, str(bench_script), "--cases", "8", "--output-dir", str(tmp_path)],
+        [
+            sys.executable,
+            str(bench_script),
+            "--cases",
+            "8",
+            "--output-dir",
+            str(tmp_path),
+        ],
         cwd=str(repo_root),
         capture_output=True,
         text=True,
@@ -90,11 +97,36 @@ def test_dmu_results_validator_catches_out_of_bounds_metrics(tmp_path: Path) -> 
             "cases": 4,
             "dataset_version": "v2_opaque_labels",
             "methods": {
-                "cosine": {"top1_accuracy": 1.5, "contains_recall": 1.0, "avg_context_chars": 100, "avg_latency_ms": 1.0},
-                "recent": {"top1_accuracy": 0.0, "contains_recall": 0.0, "avg_context_chars": 100, "avg_latency_ms": -0.5},
-                "dmu": {"top1_accuracy": 0.5, "contains_recall": 0.5, "avg_context_chars": 100, "avg_latency_ms": 1.0},
-                "guarded": {"top1_accuracy": 1.0, "contains_recall": 1.0, "avg_context_chars": 100, "avg_latency_ms": 1.0},
-                "rrf": {"top1_accuracy": 0.5, "contains_recall": 0.5, "avg_context_chars": 100, "avg_latency_ms": 1.0},
+                "cosine": {
+                    "top1_accuracy": 1.5,
+                    "contains_recall": 1.0,
+                    "avg_context_chars": 100,
+                    "avg_latency_ms": 1.0,
+                },
+                "recent": {
+                    "top1_accuracy": 0.0,
+                    "contains_recall": 0.0,
+                    "avg_context_chars": 100,
+                    "avg_latency_ms": -0.5,
+                },
+                "dmu": {
+                    "top1_accuracy": 0.5,
+                    "contains_recall": 0.5,
+                    "avg_context_chars": 100,
+                    "avg_latency_ms": 1.0,
+                },
+                "guarded": {
+                    "top1_accuracy": 1.0,
+                    "contains_recall": 1.0,
+                    "avg_context_chars": 100,
+                    "avg_latency_ms": 1.0,
+                },
+                "rrf": {
+                    "top1_accuracy": 0.5,
+                    "contains_recall": 0.5,
+                    "avg_context_chars": 100,
+                    "avg_latency_ms": 1.0,
+                },
             },
         },
         "results": [],
@@ -121,3 +153,43 @@ def test_benchmark_validator_cli_json_exit_zero() -> None:
     payload = json.loads(proc.stdout)
     assert payload["passed"] is True
     assert payload["score_pct"] == 100
+
+
+def test_dmu_trace_validator_handles_non_dict_decomposition_entry(
+    tmp_path: Path,
+) -> None:
+    results = {
+        "summary": {
+            "cases": 1,
+            "dataset_version": "v2_opaque_labels",
+            "methods": {
+                m: {
+                    "top1_accuracy": 1.0,
+                    "contains_recall": 1.0,
+                    "avg_context_chars": 100,
+                    "avg_latency_ms": 1.0,
+                }
+                for m in ("cosine", "recent", "dmu", "guarded", "rrf")
+            },
+        },
+        "results": [],
+    }
+    results_path = tmp_path / "dmu_retrieval_results_test.json"
+    results_path.write_text(json.dumps(results), encoding="utf-8")
+
+    traces_root = tmp_path / "traces"
+    for method in ("dmu", "guarded", "rrf"):
+        mdir = traces_root / method
+        mdir.mkdir(parents=True)
+        decomps = (
+            ["not-a-dict"] if method == "dmu" else [{"rank": 1, "final_dmu_score": 0.9}]
+        )
+        (mdir / f"case-001_{method}_001.json").write_text(
+            json.dumps({"method": method, "decompositions": decomps}),
+            encoding="utf-8",
+        )
+
+    checks = {
+        c["name"]: c for c in validate_dmu_results(results_path, traces_dir=traces_root)
+    }
+    assert checks["dmu_results:trace_bundles"]["ok"] is False
