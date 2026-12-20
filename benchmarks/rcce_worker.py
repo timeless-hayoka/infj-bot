@@ -80,7 +80,13 @@ def _append_being_record(
             INSERT OR IGNORE INTO rcce_memories (tx_id, content, importance, metadata_json, created_at)
             VALUES (?, ?, ?, ?, ?);
             """,
-            (tx_id, content, float(importance), json.dumps(metadata, sort_keys=True), now),
+            (
+                tx_id,
+                content,
+                float(importance),
+                json.dumps(metadata, sort_keys=True),
+                now,
+            ),
         )
         if metadata.get("state_key"):
             conn.execute(
@@ -287,8 +293,12 @@ def _run_eval_phase(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
         try:
             from drift.core.memory import DriftMemory
 
-            memory = DriftMemory(persist_directory=str(root / "memory"), use_semantic=False)
-            raw_entries = memory.unified_manager.recall_sync(prompt_text, limit=recall_limit)
+            memory = DriftMemory(
+                persist_directory=str(root / "memory"), use_semantic=False
+            )
+            raw_entries = memory.unified_manager.recall_sync(
+                prompt_text, limit=recall_limit
+            )
             normalized = [
                 {
                     "id": getattr(e, "unified_id", f"mem_{i}"),
@@ -326,19 +336,25 @@ def _run_eval_phase(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
 
         brain = DriftBrain()
         if brain.sdk != "local":
-            raise RuntimeError(f"Non-local backend rejected in isolated worker: {brain.sdk!r}")
+            raise RuntimeError(
+                f"Non-local backend rejected in isolated worker: {brain.sdk!r}"
+            )
         if not brain.local_bridge.is_available():
             raise RuntimeError("Local Ollama bridge unavailable in DriftBrain")
 
         response = brain.agent_turn(assembled_prompt, tools_enabled=False)
         last_meta = getattr(brain, "last_response_metadata", None) or {}
-        eval_count = getattr(brain, "last_eval_count", None) or last_meta.get("eval_count")
+        eval_count = getattr(brain, "last_eval_count", None) or last_meta.get(
+            "eval_count"
+        )
         prompt_eval_count = last_meta.get("prompt_eval_count")
     except ModuleNotFoundError:
         import urllib.request
 
         backend_used = "local_ollama_http"
-        ollama_host = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
+        ollama_host = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip(
+            "/"
+        )
         model_name = os.environ.get("DRIFT_LOCAL_MODEL", "qwen3:4b")
         req_body = json.dumps(
             {
@@ -388,7 +404,9 @@ def _run_eval_phase(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
     elif isinstance(eval_count, int):
         token_cost = eval_count
     else:
-        token_cost = max(1, int((len(assembled_prompt.split()) + len(response.split())) * 1.3))
+        token_cost = max(
+            1, int((len(assembled_prompt.split()) + len(response.split())) * 1.3)
+        )
 
     committed = _load_committed_tx_ids(ledger_path)
     if tx_id not in committed:
@@ -425,7 +443,9 @@ def _run_eval_phase(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Isolated INFJ-Bot RCCE subprocess worker")
+    parser = argparse.ArgumentParser(
+        description="Isolated INFJ-Bot RCCE subprocess worker"
+    )
     parser.add_argument("--mode", choices=("write", "eval"), required=True)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--payload-json", required=True)

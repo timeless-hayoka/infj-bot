@@ -249,7 +249,15 @@ def test_cli_sync_targets_query_resolve_correlate_and_dossier_export(tmp_path):
 
     # Status shows 2 conflicts
     st = _run_cli(
-        ["osint", "--db-path", str(db_path), "status", "--scope-id", "bc-demo", "--json"],
+        [
+            "osint",
+            "--db-path",
+            str(db_path),
+            "status",
+            "--scope-id",
+            "bc-demo",
+            "--json",
+        ],
         drift_root=tmp_path,
     )
     assert st.returncode == 0
@@ -326,7 +334,12 @@ def test_cli_playbook_list_and_demo(tmp_path):
     pb_list = _run_cli(["osint", "playbook", "list", "--json"], drift_root=tmp_path)
     assert pb_list.returncode == 0
     names = {item["name"] for item in json.loads(pb_list.stdout)}
-    assert {"domain_passive_baseline", "web_surface_triage", "org_github_footprint", "cve_exposure_check"} <= names
+    assert {
+        "domain_passive_baseline",
+        "web_surface_triage",
+        "org_github_footprint",
+        "cve_exposure_check",
+    } <= names
 
     demo_out = tmp_path / "cli_demo"
     demo = _run_cli(["osint", "demo", "--out-dir", str(demo_out)], drift_root=tmp_path)

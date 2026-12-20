@@ -21,12 +21,8 @@ RCCE_CONDITIONS: dict[str, str] = {
     "T_full_rcce": "full_rcce_dmu",
 }
 
-SUPERSEDES_TEXT_RE = re.compile(
-    r"SUPERSEDES\s*:\s*([A-Za-z0-9_.:-]+)", re.IGNORECASE
-)
-STATE_KEY_TEXT_RE = re.compile(
-    r"STATE_KEY\s*:\s*([A-Za-z0-9_.:-]+)", re.IGNORECASE
-)
+SUPERSEDES_TEXT_RE = re.compile(r"SUPERSEDES\s*:\s*([A-Za-z0-9_.:-]+)", re.IGNORECASE)
+STATE_KEY_TEXT_RE = re.compile(r"STATE_KEY\s*:\s*([A-Za-z0-9_.:-]+)", re.IGNORECASE)
 
 STRICT_OUTPUT_CONTRACT = (
     "Return ONLY a raw JSON object with no Markdown fences or extra prose:\n"

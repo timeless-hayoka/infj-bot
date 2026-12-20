@@ -64,8 +64,14 @@ def _make_fake_transports():
                         "handle": "DOM-EX-001",
                         "ldhName": "app.example.com",
                         "events": [
-                            {"eventAction": "registration", "eventDate": "2020-01-15T00:00:00Z"},
-                            {"eventAction": "expiration", "eventDate": "2028-01-15T00:00:00Z"},
+                            {
+                                "eventAction": "registration",
+                                "eventDate": "2020-01-15T00:00:00Z",
+                            },
+                            {
+                                "eventAction": "expiration",
+                                "eventDate": "2028-01-15T00:00:00Z",
+                            },
                         ],
                         "nameservers": [
                             {"ldhName": "ns1.example-dns.net"},
@@ -355,7 +361,9 @@ def test_intel_memory_epistemic_states_supersession_and_conflict_resolution(tmp_
     assert any(r.id == obs2.id and r.superseded_by == obs3.id for r in retired)
 
     # Evidence block cites artifact IDs
-    ev_block = mem.format_evidence_block("app.example.com", scope_id="prog1", include_retired=True)
+    ev_block = mem.format_evidence_block(
+        "app.example.com", scope_id="prog1", include_retired=True
+    )
     assert "[OBSERVED]" in ev_block
     assert art3.artifact_id in ev_block
     assert "[RETIRED]" in ev_block
@@ -385,7 +393,9 @@ def test_collectors_scope_gating_and_explicit_results(tmp_path):
     empty_res = plugin.collect_dns("empty.example.com")
     assert empty_res.ok is True
     assert empty_res.status == "no_data"
-    unk_recs = plugin.memory.query_records(entity_value="empty.example.com", status="unknown")
+    unk_recs = plugin.memory.query_records(
+        entity_value="empty.example.com", status="unknown"
+    )
     assert len(unk_recs) == 1
 
     # Collector exception returns explicit error result (never None)
@@ -402,14 +412,14 @@ def test_collectors_scope_gating_and_explicit_results(tmp_path):
     assert hdr_res.data["redirect_in_scope"] is False
 
     # CVE 404 records explicit UNKNOWN instead of claiming non-existence
-    cve_missing = plugin.collect_cve_advisories("CVE-2026-99991", scope_id="prog_example")
+    cve_missing = plugin.collect_cve_advisories(
+        "CVE-2026-99991", scope_id="prog_example"
+    )
     assert cve_missing.ok is True
     assert cve_missing.status == "no_data"
     assert (
         len(
-            plugin.memory.query_records(
-                entity_value="CVE-2026-99991", status="unknown"
-            )
+            plugin.memory.query_records(entity_value="CVE-2026-99991", status="unknown")
         )
         == 1
     )
@@ -422,8 +432,13 @@ def test_collectors_scope_gating_and_explicit_results(tmp_path):
     # GitHub recon cross-links in-scope homepage only (ignores outside.invalid)
     gh_res = plugin.collect_github_recon("acme")
     assert gh_res.ok is True
-    rels = plugin.memory.get_relations(scope_id="prog_example", entity_value="acme/gateway")
-    assert any(r.relation == "references_domain" and r.dst_value == "app.example.com" for r in rels)
+    rels = plugin.memory.get_relations(
+        scope_id="prog_example", entity_value="acme/gateway"
+    )
+    assert any(
+        r.relation == "references_domain" and r.dst_value == "app.example.com"
+        for r in rels
+    )
     unscoped_rels = plugin.memory.get_relations(
         scope_id="prog_example", entity_value="acme/unscoped-demo"
     )
@@ -484,7 +499,9 @@ def test_playbooks_correlation_and_dossier_export_end_to_end(tmp_path):
     )
 
     # Correlate across domains -> IPs -> certs -> techs -> CVEs -> repos
-    dossier_json = dossiers.build_json("app.example.com", scope_id="prog_example", max_depth=3)
+    dossier_json = dossiers.build_json(
+        "app.example.com", scope_id="prog_example", max_depth=3
+    )
     by_type = dossier_json["correlation_graph"]["entities_by_type"]
     assert "domain" in by_type and "app.example.com" in by_type["domain"]
     assert "ip" in by_type and "203.0.113.10" in by_type["ip"]

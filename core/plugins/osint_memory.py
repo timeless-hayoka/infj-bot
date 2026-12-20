@@ -431,7 +431,9 @@ class OSINTIntelMemory:
         if not attribute or not attribute.strip():
             raise ValueError("attribute is required")
         if value is None or not str(value).strip():
-            raise ValueError("observed fact value must be non-empty; use record_unknown for missing data")
+            raise ValueError(
+                "observed fact value must be non-empty; use record_unknown for missing data"
+            )
         if not source or not source.strip():
             raise ValueError("source is required for observed facts")
 
@@ -473,7 +475,15 @@ class OSINTIntelMemory:
                             confidence = ?, notes = CASE WHEN ? != '' THEN ? ELSE notes END
                         WHERE id = ?
                         """,
-                        (obs_ts, artifact_id, artifact_sha, conf, notes, notes, row["id"]),
+                        (
+                            obs_ts,
+                            artifact_id,
+                            artifact_sha,
+                            conf,
+                            notes,
+                            notes,
+                            row["id"],
+                        ),
                     )
                     updated = conn.execute(
                         "SELECT * FROM intel_records WHERE id = ?", (row["id"],)
@@ -481,7 +491,9 @@ class OSINTIntelMemory:
                     return self._row_to_record(updated)
 
             # Determine epistemic status against existing active values
-            distinct_existing = {r["value"] for r in active_rows if r["value"] is not None}
+            distinct_existing = {
+                r["value"] for r in active_rows if r["value"] is not None
+            }
             new_status = EpistemicStatus.OBSERVED.value
             retire_ids: list[int] = []
             conflict_ids: list[int] = []
@@ -1043,7 +1055,9 @@ class OSINTIntelMemory:
                 )
 
         if not any_item:
-            lines.append("  [UNKNOWN] No verified OSINT artifacts recorded for this entity.")
+            lines.append(
+                "  [UNKNOWN] No verified OSINT artifacts recorded for this entity."
+            )
 
         return "\n".join(lines)
 

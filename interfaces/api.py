@@ -2431,8 +2431,12 @@ async def api_rcce_turn(request: Request):
         "tx_id": tx_id or None,
         "deduplicated": False,
         "response": output.strip(),
-        "eval_count": eval_count if isinstance(eval_count, int) else last_meta.get("eval_count"),
-        "prompt_eval_count": prompt_eval_count if isinstance(prompt_eval_count, int) else None,
+        "eval_count": eval_count
+        if isinstance(eval_count, int)
+        else last_meta.get("eval_count"),
+        "prompt_eval_count": prompt_eval_count
+        if isinstance(prompt_eval_count, int)
+        else None,
         "retrieved_count": len(retrieved_records),
         "retrieved_ids": [r["id"] for r in retrieved_records],
         "filtered_stale_count": filtered_stale_count,

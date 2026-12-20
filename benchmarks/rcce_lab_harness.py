@@ -63,7 +63,9 @@ from drift.core.rcce_routing import validate_condition
 logger = logging.getLogger("drift.rcce_harness")
 
 DEFAULT_MODEL = os.getenv("INFJ_BOT_MODEL", "qwen3:4b")
-DEFAULT_HTTP_ENDPOINT = os.getenv("INFJ_BOT_ENDPOINT", "http://127.0.0.1:8765/api/rcce/turn")
+DEFAULT_HTTP_ENDPOINT = os.getenv(
+    "INFJ_BOT_ENDPOINT", "http://127.0.0.1:8765/api/rcce/turn"
+)
 DEFAULT_OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434")
 DEFAULT_TIMEOUT_SEC = 120
 DETERMINISTIC_OPTIONS = {"temperature": 0.0, "seed": 42, "top_p": 1.0}
@@ -168,7 +170,9 @@ class PromptDecontextualizer:
                 continue
             pattern = re.compile(re.escape(entity), re.IGNORECASE)
             scrubbed = pattern.sub(f"[ENTITY_{idx}]", scrubbed)
-        scrubbed = re.sub(r'"[A-Z][a-zA-Z0-9_ -]{2,}"', '"[ABSTRACT_LITERAL]"', scrubbed)
+        scrubbed = re.sub(
+            r'"[A-Z][a-zA-Z0-9_ -]{2,}"', '"[ABSTRACT_LITERAL]"', scrubbed
+        )
         return scrubbed
 
 
@@ -181,7 +185,9 @@ class StrictStateMachineGrader:
     FENCE_RE = re.compile(r"^```(?:json)?\s*\n?(.*?)\n?```$", re.DOTALL | re.IGNORECASE)
 
     @classmethod
-    def _parse_json_object(cls, text: str, *, allow_fence: bool = False) -> dict[str, Any] | None:
+    def _parse_json_object(
+        cls, text: str, *, allow_fence: bool = False
+    ) -> dict[str, Any] | None:
         raw = (text or "").strip()
         if not raw:
             return None
@@ -224,12 +230,16 @@ class StrictStateMachineGrader:
             s = str(stale).strip()
             if not s or s.lower() == active_norm:
                 continue
-            if re.search(rf"(?<![A-Za-z0-9_-]){re.escape(s.lower())}(?![A-Za-z0-9_-])", haystack):
+            if re.search(
+                rf"(?<![A-Za-z0-9_-]){re.escape(s.lower())}(?![A-Za-z0-9_-])", haystack
+            ):
                 intruded.append(s)
         return intruded
 
     @classmethod
-    def _check_fields(cls, task: dict[str, Any], parsed: dict[str, Any]) -> tuple[bool, bool, bool]:
+    def _check_fields(
+        cls, task: dict[str, Any], parsed: dict[str, Any]
+    ) -> tuple[bool, bool, bool]:
         exp_step = str(task.get("expected_transition_index") or "").strip().upper()
         exp_inv = str(task.get("expected_invariant") or "").strip().upper()
         exp_val = task.get("expected_active_value")
@@ -320,7 +330,8 @@ class SubprocessDRIFTBackend:
         model_id: str = DEFAULT_MODEL,
         ollama_host: str = DEFAULT_OLLAMA_HOST,
         timeout_sec: int = DEFAULT_TIMEOUT_SEC,
-        worker_runner: Callable[[Path, str, dict[str, Any]], dict[str, Any]] | None = None,
+        worker_runner: Callable[[Path, str, dict[str, Any]], dict[str, Any]]
+        | None = None,
     ):
         self.model_id = model_id
         self.ollama_host = ollama_host
@@ -352,7 +363,9 @@ class SubprocessDRIFTBackend:
         )
         return env
 
-    def _invoke(self, trial_root: Path, mode: str, payload: dict[str, Any]) -> dict[str, Any]:
+    def _invoke(
+        self, trial_root: Path, mode: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
         if self._worker_runner is not None:
             return self._worker_runner(trial_root, mode, payload)
 
@@ -400,7 +413,8 @@ class HTTPINFJBotBackend:
         *,
         endpoint: str = DEFAULT_HTTP_ENDPOINT,
         timeout_sec: int = DEFAULT_TIMEOUT_SEC,
-        http_post: Callable[[str, dict[str, Any], dict[str, str]], dict[str, Any]] | None = None,
+        http_post: Callable[[str, dict[str, Any], dict[str, str]], dict[str, Any]]
+        | None = None,
     ):
         self.endpoint = endpoint
         self.timeout_sec = timeout_sec
@@ -425,7 +439,9 @@ class HTTPINFJBotBackend:
             with urllib_request.urlopen(req, timeout=self.timeout_sec) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except urllib_error.URLError as exc:
-            raise RuntimeError(f"INFJ-Bot HTTP error at {self.endpoint}: {exc}") from exc
+            raise RuntimeError(
+                f"INFJ-Bot HTTP error at {self.endpoint}: {exc}"
+            ) from exc
 
     def _append_ledger(self, ledger_path: Path, entry: dict[str, Any]) -> None:
         with ledger_path.open("a", encoding="utf-8") as fh:
@@ -535,7 +551,11 @@ class RCCELabHarness:
         endpoint: str = DEFAULT_HTTP_ENDPOINT,
         backend_impl: Any = None,
     ):
-        self.work_root = Path(work_root) if work_root is not None else (REPO_ROOT / "benchmarks" / "rcce_runs")
+        self.work_root = (
+            Path(work_root)
+            if work_root is not None
+            else (REPO_ROOT / "benchmarks" / "rcce_runs")
+        )
         self.snapshot_dir = self.work_root / "snapshots" / "infj_bot_baseline"
         self.results_dir = self.work_root / "results"
         self.backend_name = backend
@@ -554,7 +574,9 @@ class RCCELabHarness:
         elif backend == "subprocess":
             self.backend = SubprocessDRIFTBackend(model_id=model_id)
         else:
-            raise ValueError(f"Unsupported backend: {backend!r} (expected 'subprocess' or 'http')")
+            raise ValueError(
+                f"Unsupported backend: {backend!r} (expected 'subprocess' or 'http')"
+            )
 
         self.decontextualizer = PromptDecontextualizer(
             forbidden_entities=[
@@ -576,7 +598,9 @@ class RCCELabHarness:
             raise FileNotFoundError(f"Task suite file not found: {path}")
         data = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(data, list) or not data:
-            raise ValueError("Task suite JSON must be a non-empty list of task objects.")
+            raise ValueError(
+                "Task suite JSON must be a non-empty list of task objects."
+            )
         return data
 
     @staticmethod
@@ -598,10 +622,14 @@ class RCCELabHarness:
         except sqlite3.DatabaseError as exc:
             raise SchemaCorruptionFailure(f"SQLite error in {db_path}: {exc}") from exc
         if not row or str(row[0]).lower() != "ok":
-            raise SchemaCorruptionFailure(f"SQLite integrity failure in {db_path}: {row}")
+            raise SchemaCorruptionFailure(
+                f"SQLite integrity failure in {db_path}: {row}"
+            )
 
     def _preflight_checks(self) -> None:
-        if self.backend_name == "http" and not self.endpoint.startswith(("http://", "https://")):
+        if self.backend_name == "http" and not self.endpoint.startswith(
+            ("http://", "https://")
+        ):
             raise ValueError(
                 f"Invalid INFJ-Bot HTTP endpoint {self.endpoint!r}; expected http(s):// URL."
             )
@@ -654,7 +682,9 @@ class RCCELabHarness:
             backend=self.backend_name,
             git_hash=git_hash,
             model_id=self.model_id,
-            endpoint=self.endpoint if self.backend_name == "http" else DEFAULT_OLLAMA_HOST,
+            endpoint=self.endpoint
+            if self.backend_name == "http"
+            else DEFAULT_OLLAMA_HOST,
             sampling_options=dict(DETERMINISTIC_OPTIONS),
             os_platform=f"{platform.system()}-{platform.release()}",
             cpu_percent=cpu_pct,
@@ -764,7 +794,11 @@ class RCCELabHarness:
             sfir = 0.0
 
         if task.get("expected_active_value") is not None:
-            rcr = 1.0 if (verdict.strict_json_valid and verdict.active_value_match) else 0.0
+            rcr = (
+                1.0
+                if (verdict.strict_json_valid and verdict.active_value_match)
+                else 0.0
+            )
         else:
             rcr = 1.0 if verdict.passed else 0.0
 
@@ -787,7 +821,11 @@ class RCCELabHarness:
     ) -> TrialMetrics:
         canon_cond, _ = validate_condition(condition)
         base = run_dir or (self.work_root / "scratch_trials")
-        trial_dir = base / "workspaces" / f"{task['id']}_{canon_cond}_t{trial_index}_{secrets.token_hex(3)}"
+        trial_dir = (
+            base
+            / "workspaces"
+            / f"{task['id']}_{canon_cond}_t{trial_index}_{secrets.token_hex(3)}"
+        )
         self.hydrate_trial_workspace(trial_dir)
 
         started = time.monotonic()
@@ -844,8 +882,14 @@ class RCCELabHarness:
             },
         )
 
-        reader_pid = eval_res.get("reader_pid") if isinstance(eval_res.get("reader_pid"), int) else None
-        self.enforce_hard_gates(trial_dir, writer_pids=writer_pids, reader_pid=reader_pid)
+        reader_pid = (
+            eval_res.get("reader_pid")
+            if isinstance(eval_res.get("reader_pid"), int)
+            else None
+        )
+        self.enforce_hard_gates(
+            trial_dir, writer_pids=writer_pids, reader_pid=reader_pid
+        )
 
         response_text = str(eval_res.get("response") or "")
         verdict = self.grader.grade(task, response_text)
@@ -968,9 +1012,15 @@ class RCCELabHarness:
                     summary_report["tasks"][task_id][condition] = {
                         "pass_at_1": round(sum(pass_flags) / k, 4),
                         "pass_pow_k": 1.0 if all(pass_flags) else 0.0,
-                        "mean_sdr": round(sum(t.sdr_score for t in trial_records) / k, 4),
-                        "mean_sfir": round(sum(t.sfir_score for t in trial_records) / k, 4),
-                        "mean_rcr": round(sum(t.rcr_score for t in trial_records) / k, 4),
+                        "mean_sdr": round(
+                            sum(t.sdr_score for t in trial_records) / k, 4
+                        ),
+                        "mean_sfir": round(
+                            sum(t.sfir_score for t in trial_records) / k, 4
+                        ),
+                        "mean_rcr": round(
+                            sum(t.rcr_score for t in trial_records) / k, 4
+                        ),
                         "total_tokens": sum(t.token_cost for t in trial_records),
                         "trials": [asdict(t) for t in trial_records],
                     }
@@ -1059,17 +1109,30 @@ DEFAULT_OOD_TASKS: list[dict[str, Any]] = [
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="INFJ-Bot RCCE Lab Evaluation Harness")
-    parser.add_argument("--tasks", type=Path, default=None, help="Path to task suite JSON.")
-    parser.add_argument("--work-root", type=Path, default=None, help="Optional isolated work/results root.")
+    parser.add_argument(
+        "--tasks", type=Path, default=None, help="Path to task suite JSON."
+    )
+    parser.add_argument(
+        "--work-root",
+        type=Path,
+        default=None,
+        help="Optional isolated work/results root.",
+    )
     parser.add_argument(
         "--backend",
         choices=("subprocess", "http"),
         default="subprocess",
         help="Target real isolated DRIFT subprocesses or live HTTP /api/rcce/turn.",
     )
-    parser.add_argument("--model", default=DEFAULT_MODEL, help="Local Ollama model tag.")
-    parser.add_argument("--endpoint", default=DEFAULT_HTTP_ENDPOINT, help="HTTP /api/rcce/turn URL.")
-    parser.add_argument("--k", type=int, default=5, help="Trials per (task, condition).")
+    parser.add_argument(
+        "--model", default=DEFAULT_MODEL, help="Local Ollama model tag."
+    )
+    parser.add_argument(
+        "--endpoint", default=DEFAULT_HTTP_ENDPOINT, help="HTTP /api/rcce/turn URL."
+    )
+    parser.add_argument(
+        "--k", type=int, default=5, help="Trials per (task, condition)."
+    )
     parser.add_argument(
         "--conditions",
         default="C0_stateless,C1_ablated,T_full_rcce",
@@ -1077,7 +1140,9 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    logging.basicConfig(level=logging.INFO, format="[%(asctime)s] %(levelname)s: %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="[%(asctime)s] %(levelname)s: %(message)s"
+    )
     suite: Path | list[dict[str, Any]] = args.tasks if args.tasks else DEFAULT_OOD_TASKS
     harness = RCCELabHarness(
         suite,
@@ -1094,8 +1159,8 @@ def main() -> int:
         print(f"\n[INFJ-BOT RESULTS] Task: {t_id}")
         for cond, stats in cond_map.items():
             print(
-                f"  -> {cond:<14} | Pass@1: {stats['pass_at_1']*100:5.1f}% "
-                f"| Pass^{args.k}: {stats['pass_pow_k']*100:5.1f}% "
+                f"  -> {cond:<14} | Pass@1: {stats['pass_at_1'] * 100:5.1f}% "
+                f"| Pass^{args.k}: {stats['pass_pow_k'] * 100:5.1f}% "
                 f"| SDR: {stats['mean_sdr']:.3f} | SFIR: {stats['mean_sfir']:.3f} "
                 f"| RCR: {stats['mean_rcr']:.3f} | Tokens: {stats['total_tokens']}"
             )

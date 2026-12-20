@@ -51,7 +51,9 @@ def _print_collector_result(result: Any, as_json: bool) -> int:
         print(f"  scope_id  : {result.scope_id}")
     if result.artifact_id:
         print(f"  artifact  : {result.artifact_id}")
-    print(f"  recorded  : facts={result.facts_recorded}, relations={result.relations_recorded}")
+    print(
+        f"  recorded  : facts={result.facts_recorded}, relations={result.relations_recorded}"
+    )
     if result.error:
         print(f"  error     : {result.error}", file=sys.stderr)
     return _collector_exit_code(result)
@@ -122,7 +124,9 @@ def cmd_osint_scope_check(args: argparse.Namespace) -> int:
         _emit_json(decision.to_dict())
     else:
         badge = "ALLOW" if decision.allowed else "DENY"
-        print(f"[{badge}] ({decision.target_kind}) {decision.target} — {decision.reason}")
+        print(
+            f"[{badge}] ({decision.target_kind}) {decision.target} — {decision.reason}"
+        )
     return 0 if decision.allowed else 2
 
 
@@ -164,7 +168,9 @@ def cmd_osint_rdap(args: argparse.Namespace) -> int:
 
 def cmd_osint_ct(args: argparse.Namespace) -> int:
     plugin = _make_plugin(args)
-    return _print_collector_result(plugin.collect_cert_transparency(args.domain), args.json)
+    return _print_collector_result(
+        plugin.collect_cert_transparency(args.domain), args.json
+    )
 
 
 def cmd_osint_headers(args: argparse.Namespace) -> int:
@@ -368,7 +374,9 @@ def cmd_osint_demo(args: argparse.Namespace) -> int:
 # ── Subparser Registration ──────────────────────────────────────────
 
 
-def register_osint_subparser(subparsers: argparse._SubParsersAction) -> argparse.ArgumentParser:
+def register_osint_subparser(
+    subparsers: argparse._SubParsersAction,
+) -> argparse.ArgumentParser:
     """Attach the `drift osint` command group to DRIFT's top-level CLI parser."""
     osint = subparsers.add_parser(
         "osint",
@@ -389,10 +397,20 @@ def register_osint_subparser(subparsers: argparse._SubParsersAction) -> argparse
     scope.set_defaults(func=lambda _args, _parser=scope: _parser.print_help() or 2)
     scope_sub = scope.add_subparsers(dest="scope_command")
 
-    sc_add = scope_sub.add_parser("add", help="Add a persisted in-scope or out-of-scope rule.")
-    sc_add.add_argument("pattern", help="Domain, *.wildcard, IP, CIDR, github:org[/repo], or CVE.")
-    sc_add.add_argument("--out", action="store_true", help="Mark rule as out-of-scope (overrides in-scope).")
-    sc_add.add_argument("--scope-id", default="default", help="Engagement/program scope identifier.")
+    sc_add = scope_sub.add_parser(
+        "add", help="Add a persisted in-scope or out-of-scope rule."
+    )
+    sc_add.add_argument(
+        "pattern", help="Domain, *.wildcard, IP, CIDR, github:org[/repo], or CVE."
+    )
+    sc_add.add_argument(
+        "--out",
+        action="store_true",
+        help="Mark rule as out-of-scope (overrides in-scope).",
+    )
+    sc_add.add_argument(
+        "--scope-id", default="default", help="Engagement/program scope identifier."
+    )
     sc_add.add_argument(
         "--type",
         dest="rule_type",
@@ -410,112 +428,169 @@ def register_osint_subparser(subparsers: argparse._SubParsersAction) -> argparse
     sc_list.set_defaults(func=cmd_osint_scope_list)
 
     sc_rm = scope_sub.add_parser("remove", help="Remove a persisted scope rule by ID.")
-    sc_rm.add_argument("rule_id", type=int, help="Numeric rule ID from `drift osint scope list`.")
+    sc_rm.add_argument(
+        "rule_id", type=int, help="Numeric rule ID from `drift osint scope list`."
+    )
     sc_rm.add_argument("--json", action="store_true", help="Emit JSON output.")
     sc_rm.set_defaults(func=cmd_osint_scope_remove)
 
-    sc_check = scope_sub.add_parser("check", help="Check whether a target is authorized.")
+    sc_check = scope_sub.add_parser(
+        "check", help="Check whether a target is authorized."
+    )
     sc_check.add_argument("target", help="Domain, URL, IP, GitHub org/repo, or CVE.")
     sc_check.add_argument(
         "--kind", default="host", choices=["host", "github", "cve"], help="Target kind."
     )
-    sc_check.add_argument("--scope-id", default=None, help="Optional scope_id for CVE checks.")
+    sc_check.add_argument(
+        "--scope-id", default=None, help="Optional scope_id for CVE checks."
+    )
     sc_check.add_argument("--json", action="store_true", help="Emit JSON output.")
     sc_check.set_defaults(func=cmd_osint_scope_check)
 
     sc_sync = scope_sub.add_parser(
         "sync-targets", help="Import in/out rules from TargetManager SQLite store."
     )
-    sc_sync.add_argument("--targets-db", default=None, help="Optional path to bugbot_targets.db.")
+    sc_sync.add_argument(
+        "--targets-db", default=None, help="Optional path to bugbot_targets.db."
+    )
     sc_sync.add_argument("--json", action="store_true", help="Emit JSON output.")
     sc_sync.set_defaults(func=cmd_osint_scope_sync_targets)
 
     # ── collectors ──
-    p_dns = osint_sub.add_parser("dns", help="Run passive DNS collector on an authorized domain.")
+    p_dns = osint_sub.add_parser(
+        "dns", help="Run passive DNS collector on an authorized domain."
+    )
     p_dns.add_argument("domain", help="Authorized domain name.")
     p_dns.add_argument("--json", action="store_true", help="Emit JSON output.")
     p_dns.set_defaults(func=cmd_osint_dns)
 
-    p_rdap = osint_sub.add_parser("rdap", help="Run passive WHOIS/RDAP lookup on an authorized domain or IP.")
+    p_rdap = osint_sub.add_parser(
+        "rdap", help="Run passive WHOIS/RDAP lookup on an authorized domain or IP."
+    )
     p_rdap.add_argument("target", help="Authorized domain or IP.")
     p_rdap.add_argument("--json", action="store_true", help="Emit JSON output.")
     p_rdap.set_defaults(func=cmd_osint_rdap)
 
-    p_ct = osint_sub.add_parser("ct", help="Query passive Certificate Transparency logs (crt.sh).")
+    p_ct = osint_sub.add_parser(
+        "ct", help="Query passive Certificate Transparency logs (crt.sh)."
+    )
     p_ct.add_argument("domain", help="Authorized domain name.")
     p_ct.add_argument("--json", action="store_true", help="Emit JSON output.")
     p_ct.set_defaults(func=cmd_osint_ct)
 
-    p_hdr = osint_sub.add_parser("headers", help="Passively inspect HTTP headers and tech stack.")
+    p_hdr = osint_sub.add_parser(
+        "headers", help="Passively inspect HTTP headers and tech stack."
+    )
     p_hdr.add_argument("target", help="Authorized domain or URL.")
     p_hdr.add_argument("--json", action="store_true", help="Emit JSON output.")
     p_hdr.set_defaults(func=cmd_osint_headers)
 
-    p_cve = osint_sub.add_parser("cve", help="Query public OSV/CVE advisories within an authorized scope.")
-    p_cve.add_argument("query", help="CVE ID (e.g. CVE-2024-12345) or software package name.")
-    p_cve.add_argument("--scope-id", default=None, help="Authorized engagement scope_id.")
+    p_cve = osint_sub.add_parser(
+        "cve", help="Query public OSV/CVE advisories within an authorized scope."
+    )
+    p_cve.add_argument(
+        "query", help="CVE ID (e.g. CVE-2024-12345) or software package name."
+    )
+    p_cve.add_argument(
+        "--scope-id", default=None, help="Authorized engagement scope_id."
+    )
     p_cve.add_argument("--json", action="store_true", help="Emit JSON output.")
     p_cve.set_defaults(func=cmd_osint_cve)
 
-    p_gh = osint_sub.add_parser("github", help="Collect public GitHub org/repo metadata.")
+    p_gh = osint_sub.add_parser(
+        "github", help="Collect public GitHub org/repo metadata."
+    )
     p_gh.add_argument("target", help="Authorized GitHub org, org/repo, or URL.")
     p_gh.add_argument("--json", action="store_true", help="Emit JSON output.")
     p_gh.set_defaults(func=cmd_osint_github)
 
     # ── memory & epistemic ops ──
-    p_status = osint_sub.add_parser("status", help="Show active scopes and epistemic intel counts.")
+    p_status = osint_sub.add_parser(
+        "status", help="Show active scopes and epistemic intel counts."
+    )
     p_status.add_argument("--scope-id", default=None, help="Filter counts by scope_id.")
     p_status.add_argument("--json", action="store_true", help="Emit JSON output.")
     p_status.set_defaults(func=cmd_osint_status)
 
-    p_query = osint_sub.add_parser("query", help="Query evidence-backed intel for an entity.")
-    p_query.add_argument("entity", help="Entity value (domain, IP, cert, repo, CVE, tech).")
+    p_query = osint_sub.add_parser(
+        "query", help="Query evidence-backed intel for an entity."
+    )
+    p_query.add_argument(
+        "entity", help="Entity value (domain, IP, cert, repo, CVE, tech)."
+    )
     p_query.add_argument("--scope-id", default=None, help="Filter by scope_id.")
     p_query.add_argument(
-        "--include-retired", action="store_true", help="Include retired/superseded facts."
+        "--include-retired",
+        action="store_true",
+        help="Include retired/superseded facts.",
     )
     p_query.add_argument("--json", action="store_true", help="Emit JSON output.")
     p_query.set_defaults(func=cmd_osint_query)
 
-    p_resolve = osint_sub.add_parser("resolve", help="Resolve an active epistemic conflict by winning record ID.")
-    p_resolve.add_argument("record_id", type=int, help="Winning conflicting intel record ID.")
-    p_resolve.add_argument("--reason", default="manual verification", help="Resolution rationale.")
+    p_resolve = osint_sub.add_parser(
+        "resolve", help="Resolve an active epistemic conflict by winning record ID."
+    )
+    p_resolve.add_argument(
+        "record_id", type=int, help="Winning conflicting intel record ID."
+    )
+    p_resolve.add_argument(
+        "--reason", default="manual verification", help="Resolution rationale."
+    )
     p_resolve.add_argument("--json", action="store_true", help="Emit JSON output.")
     p_resolve.set_defaults(func=cmd_osint_resolve)
 
     # ── playbooks ──
-    pb = osint_sub.add_parser("playbook", help="List or execute repeatable OSINT research playbooks.")
+    pb = osint_sub.add_parser(
+        "playbook", help="List or execute repeatable OSINT research playbooks."
+    )
     pb.set_defaults(func=lambda _args, _parser=pb: _parser.print_help() or 2)
     pb_sub = pb.add_subparsers(dest="playbook_command")
 
-    pb_list = pb_sub.add_parser("list", help="List built-in repeatable OSINT playbooks.")
+    pb_list = pb_sub.add_parser(
+        "list", help="List built-in repeatable OSINT playbooks."
+    )
     pb_list.add_argument("--json", action="store_true", help="Emit JSON output.")
     pb_list.set_defaults(func=cmd_osint_playbook_list)
 
-    pb_run = pb_sub.add_parser("run", help="Run a repeatable OSINT playbook on a target.")
-    pb_run.add_argument("playbook_name", help="Playbook name (from `drift osint playbook list`).")
+    pb_run = pb_sub.add_parser(
+        "run", help="Run a repeatable OSINT playbook on a target."
+    )
+    pb_run.add_argument(
+        "playbook_name", help="Playbook name (from `drift osint playbook list`)."
+    )
     pb_run.add_argument("target", help="Authorized target for the playbook.")
-    pb_run.add_argument("--scope-id", default=None, help="Optional engagement scope_id.")
+    pb_run.add_argument(
+        "--scope-id", default=None, help="Optional engagement scope_id."
+    )
     pb_run.add_argument("--json", action="store_true", help="Emit JSON output.")
     pb_run.set_defaults(func=cmd_osint_playbook_run)
 
     # ── correlate ──
-    p_corr = osint_sub.add_parser("correlate", help="Inspect the multi-hop entity correlation graph.")
+    p_corr = osint_sub.add_parser(
+        "correlate", help="Inspect the multi-hop entity correlation graph."
+    )
     p_corr.add_argument("target", help="Seed entity value.")
     p_corr.add_argument("--scope-id", default=None, help="Filter by scope_id.")
-    p_corr.add_argument("--depth", type=int, default=3, help="Max traversal hops (default: 3).")
+    p_corr.add_argument(
+        "--depth", type=int, default=3, help="Max traversal hops (default: 3)."
+    )
     p_corr.add_argument("--json", action="store_true", help="Emit JSON output.")
     p_corr.set_defaults(func=cmd_osint_correlate)
 
     # ── dossier ──
-    p_dos = osint_sub.add_parser("dossier", help="Render or export a sealed target intelligence dossier.")
+    p_dos = osint_sub.add_parser(
+        "dossier", help="Render or export a sealed target intelligence dossier."
+    )
     p_dos.add_argument("target", help="Target entity value.")
     p_dos.add_argument("--scope-id", default=None, help="Filter by scope_id.")
     p_dos.add_argument(
         "--kind", default="host", choices=["host", "github", "cve"], help="Target kind."
     )
     p_dos.add_argument(
-        "--format", default="markdown", choices=["markdown", "json"], help="Output format."
+        "--format",
+        default="markdown",
+        choices=["markdown", "json"],
+        help="Output format.",
     )
     p_dos.add_argument("--depth", type=int, default=3, help="Correlation graph depth.")
     p_dos.add_argument(
@@ -526,8 +601,12 @@ def register_osint_subparser(subparsers: argparse._SubParsersAction) -> argparse
     p_dos.set_defaults(func=cmd_osint_dossier)
 
     # ── demo ──
-    p_demo = osint_sub.add_parser("demo", help="Run the offline 6-stage OSINT plugin demo.")
-    p_demo.add_argument("--out-dir", default=None, help="Optional directory for demo artifacts.")
+    p_demo = osint_sub.add_parser(
+        "demo", help="Run the offline 6-stage OSINT plugin demo."
+    )
+    p_demo.add_argument(
+        "--out-dir", default=None, help="Optional directory for demo artifacts."
+    )
     p_demo.set_defaults(func=cmd_osint_demo)
 
     return osint

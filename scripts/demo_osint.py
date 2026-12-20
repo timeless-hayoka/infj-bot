@@ -72,8 +72,14 @@ def _make_demo_transports():
                         "handle": "DOM-ACME-2026",
                         "ldhName": "portal.acmecorp.example",
                         "events": [
-                            {"eventAction": "registration", "eventDate": "2021-04-12T00:00:00Z"},
-                            {"eventAction": "expiration", "eventDate": "2029-04-12T00:00:00Z"},
+                            {
+                                "eventAction": "registration",
+                                "eventDate": "2021-04-12T00:00:00Z",
+                            },
+                            {
+                                "eventAction": "expiration",
+                                "eventDate": "2029-04-12T00:00:00Z",
+                            },
                         ],
                         "nameservers": [
                             {"ldhName": "ns1.acmecorp-dns.example"},
@@ -245,10 +251,14 @@ def run_demo(out_dir: Path) -> dict[str, Path]:
         ("org_github_footprint", "acmecorp"),
     ):
         res = runner.run(pb_name, target)
-        print(f"\n  Playbook `{pb_name}` on `{target}` -> {res.status.upper()} (run_id={res.run_id})")
+        print(
+            f"\n  Playbook `{pb_name}` on `{target}` -> {res.status.upper()} (run_id={res.run_id})"
+        )
         for step in res.steps:
             mark = "x" if step.ok else " "
-            print(f"    [{mark}] {step.step_id:12s} | {step.status:13s} | {step.summary}")
+            print(
+                f"    [{mark}] {step.step_id:12s} | {step.status:13s} | {step.summary}"
+            )
 
     # Query a synthetic CVE that returns 404 -> recorded as UNKNOWN, not absent
     cve_unk = plugin.collect_cve_advisories("CVE-2026-99991", scope_id="prog_acme")
@@ -323,7 +333,9 @@ def run_demo(out_dir: Path) -> dict[str, Path]:
     corr = runner.correlator.correlate(
         "portal.acmecorp.example", scope_id="prog_acme", max_depth=3
     )
-    print(f"  Correlated {corr['node_count']} entities across {corr['edge_count']} relations:")
+    print(
+        f"  Correlated {corr['node_count']} entities across {corr['edge_count']} relations:"
+    )
     for etype, vals in sorted(corr["entities_by_type"].items()):
         print(f"    - {etype:10s}: {', '.join(vals)}")
 
@@ -385,7 +397,9 @@ print(f"  [PERSISTED ] counts={counts}")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="DRIFT OSINT Plugin Suite End-to-End Demo")
+    parser = argparse.ArgumentParser(
+        description="DRIFT OSINT Plugin Suite End-to-End Demo"
+    )
     parser.add_argument(
         "--out-dir",
         type=Path,

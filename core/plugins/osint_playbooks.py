@@ -460,7 +460,9 @@ class PlaybookRunner:
                         step_id=step.step_id,
                         title=step.title,
                         action=step.action,
-                        status="error" if any_error else ("ok" if total_facts else "no_data"),
+                        status="error"
+                        if any_error
+                        else ("ok" if total_facts else "no_data"),
                         ok=any_error is None,
                         duration_ms=elapsed,
                         artifact_id=last_art,
@@ -748,7 +750,9 @@ class DossierBuilder:
         lines.append("")
         edges = dossier["correlation_graph"]["edges"]
         if edges:
-            lines.append("| Source | Relation | Destination | Source Collector | Artifact |")
+            lines.append(
+                "| Source | Relation | Destination | Source Collector | Artifact |"
+            )
             lines.append("|---|---|---|---|---|")
             for edge in edges:
                 lines.append(
@@ -780,7 +784,9 @@ class DossierBuilder:
         lines.append("## Evidence Artifact Manifest")
         lines.append("")
         if dossier["artifacts"]:
-            lines.append("| Artifact ID | Collector | Source | Captured (UTC) | SHA-256 |")
+            lines.append(
+                "| Artifact ID | Collector | Source | Captured (UTC) | SHA-256 |"
+            )
             lines.append("|---|---|---|---|---|")
             for art in dossier["artifacts"]:
                 lines.append(
@@ -820,7 +826,9 @@ class DossierBuilder:
         md_path = out / f"{slug}_dossier.md"
         sums_path = out / "SHA256SUMS"
 
-        json_text = json.dumps(json_data, indent=2, sort_keys=True, ensure_ascii=True) + "\n"
+        json_text = (
+            json.dumps(json_data, indent=2, sort_keys=True, ensure_ascii=True) + "\n"
+        )
         json_path.write_text(json_text, encoding="utf-8")
         md_path.write_text(md_text + "\n", encoding="utf-8")
 

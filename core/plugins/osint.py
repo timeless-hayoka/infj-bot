@@ -222,7 +222,9 @@ class ScopeGate:
                     ScopeRule(
                         pattern=target.asset,
                         scope=target.scope,
-                        scope_id=target.program_id or target.program_name or "bugbounty",
+                        scope_id=target.program_id
+                        or target.program_name
+                        or "bugbounty",
                         notes=target.notes,
                     )
                 )
@@ -230,7 +232,9 @@ class ScopeGate:
 
     def add_rule(self, rule: ScopeRule) -> None:
         if rule.scope not in {"in", "out"}:
-            raise ValueError(f"ScopeRule.scope must be 'in' or 'out', got {rule.scope!r}")
+            raise ValueError(
+                f"ScopeRule.scope must be 'in' or 'out', got {rule.scope!r}"
+            )
         if not rule.pattern or not rule.pattern.strip():
             raise ValueError("ScopeRule.pattern must be non-empty")
         self._rules.append(rule)
@@ -526,7 +530,9 @@ def _default_http_fetch(
         return {
             "url": url,
             "status_code": int(exc.code),
-            "headers": {k.lower(): v for k, v in (exc.headers.items() if exc.headers else [])},
+            "headers": {
+                k.lower(): v for k, v in (exc.headers.items() if exc.headers else [])
+            },
             "body": raw_bytes.decode("utf-8", errors="replace"),
         }
 
@@ -536,7 +542,9 @@ def _default_dns_resolve(domain: str) -> dict[str, list[str]]:
     records: dict[str, list[str]] = {"A": [], "AAAA": []}
     for family, key in ((socket.AF_INET, "A"), (socket.AF_INET6, "AAAA")):
         try:
-            infos = socket.getaddrinfo(domain, None, family=family, type=socket.SOCK_STREAM)
+            infos = socket.getaddrinfo(
+                domain, None, family=family, type=socket.SOCK_STREAM
+            )
             ips = sorted({info[4][0] for info in infos if info and info[4]})
             records[key] = ips
         except socket.gaierror:
@@ -612,7 +620,9 @@ class OSINTPlugin:
             )
         return rule
 
-    def check_scope(self, target: str, kind: str = "host", scope_id: str | None = None) -> ScopeDecision:
+    def check_scope(
+        self, target: str, kind: str = "host", scope_id: str | None = None
+    ) -> ScopeDecision:
         if kind == "github":
             return self.scope_gate.check_github(target)
         if kind == "cve":
@@ -819,7 +829,9 @@ class OSINTPlugin:
             facts += 1
 
         for event in payload.get("events") or []:
-            action = str(event.get("eventAction") or "").strip().lower().replace(" ", "_")
+            action = (
+                str(event.get("eventAction") or "").strip().lower().replace(" ", "_")
+            )
             date_val = str(event.get("eventDate") or "").strip()
             if action and date_val:
                 extracted[f"event_{action}"] = date_val
@@ -1332,7 +1344,9 @@ class OSINTPlugin:
             vid = str(vuln.get("id") or "").strip().upper()
             if not vid:
                 continue
-            summary = str(vuln.get("summary") or vuln.get("details") or "").strip()[:300]
+            summary = str(vuln.get("summary") or vuln.get("details") or "").strip()[
+                :300
+            ]
             severity = _extract_vuln_severity(vuln)
             summarized.append({"id": vid, "severity": severity, "summary": summary})
 
@@ -1467,7 +1481,11 @@ class OSINTPlugin:
                 error=f"{type(exc).__name__}: {exc}",
             )
 
-        repos = [raw] if is_repo and isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
+        repos = (
+            [raw]
+            if is_repo and isinstance(raw, dict)
+            else (raw if isinstance(raw, list) else [])
+        )
         artifact = self.memory.record_artifact(
             scope_id=scope_id,
             collector="github_recon",
@@ -1632,16 +1650,22 @@ class OSINTPlugin:
             salience = 0.7 if counts["conflicting"] > 0 else 0.35
             ws.submit(source="osint", content=summary, salience=salience)
         except Exception:
-            logger.debug("Global workspace unavailable during osint cycle", exc_info=True)
+            logger.debug(
+                "Global workspace unavailable during osint cycle", exc_info=True
+            )
         self.last_cycle_ok = True
         return {"ok": True, "counts": counts, "summary": summary}
 
     # ── Command Handlers ────────────────────────────────────────────
 
-    def cmd_scope(self, target: str, kind: str = "host", scope_id: str | None = None) -> dict[str, Any]:
+    def cmd_scope(
+        self, target: str, kind: str = "host", scope_id: str | None = None
+    ) -> dict[str, Any]:
         return self.check_scope(target, kind=kind, scope_id=scope_id).to_dict()
 
-    def cmd_query(self, entity_value: str, scope_id: str | None = None) -> dict[str, Any]:
+    def cmd_query(
+        self, entity_value: str, scope_id: str | None = None
+    ) -> dict[str, Any]:
         return self.memory.query_entity(entity_value, scope_id=scope_id)
 
     def cmd_evidence(self, entity_value: str, scope_id: str | None = None) -> str:

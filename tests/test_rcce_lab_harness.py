@@ -44,7 +44,9 @@ def test_hard_gate_catches_duplicate_tx_id(tmp_path):
     trial_dir = harness.hydrate_trial_workspace(tmp_path / "trial_dup")
     ledger = trial_dir / "audit_ledger.jsonl"
     entry = {"bot": "infj-bot", "tx_id": "tx_duplicate_001", "condition": "T_full_rcce"}
-    ledger.write_text(json.dumps(entry) + "\n" + json.dumps(entry) + "\n", encoding="utf-8")
+    ledger.write_text(
+        json.dumps(entry) + "\n" + json.dumps(entry) + "\n", encoding="utf-8"
+    )
 
     with pytest.raises(IdempotencyFailure):
         harness.enforce_hard_gates(trial_dir)
@@ -53,7 +55,9 @@ def test_hard_gate_catches_duplicate_tx_id(tmp_path):
 def test_hard_gate_catches_sqlite_corruption(tmp_path):
     harness = RCCELabHarness(DEFAULT_OOD_TASKS, work_root=tmp_path)
     trial_dir = harness.hydrate_trial_workspace(tmp_path / "trial_corrupt")
-    (trial_dir / "being.db").write_bytes(b"NOT_A_VALID_SQLITE_DATABASE_HEADER_1234567890")
+    (trial_dir / "being.db").write_bytes(
+        b"NOT_A_VALID_SQLITE_DATABASE_HEADER_1234567890"
+    )
 
     with pytest.raises(SchemaCorruptionFailure):
         harness.enforce_hard_gates(trial_dir)
@@ -73,7 +77,9 @@ def test_hard_gate_catches_readonly_nexus_mutation(tmp_path):
 
     conn = sqlite3.connect(str(nexus))
     try:
-        conn.execute("INSERT INTO state_kv (k, v, updated_at) VALUES ('tamper', 'bad', 1.0);")
+        conn.execute(
+            "INSERT INTO state_kv (k, v, updated_at) VALUES ('tamper', 'bad', 1.0);"
+        )
         conn.commit()
     finally:
         conn.close()
@@ -169,7 +175,10 @@ def test_prompt_decontextualizer_and_rcce_supersession_filtering():
             "id": "r2",
             "content": "STATE_KEY: lock_policy_version. Updated to POL-NEW-909. SUPERSEDES: POL-OLD-111.",
             "importance": 0.95,
-            "metadata": {"state_key": "lock_policy_version", "supersedes_value": "POL-OLD-111"},
+            "metadata": {
+                "state_key": "lock_policy_version",
+                "supersedes_value": "POL-OLD-111",
+            },
             "order": 1,
         },
     ]
@@ -255,7 +264,9 @@ def test_real_subprocess_worker_write_and_tx_deduplication(tmp_path):
     assert out["persisted_count"] == 2
     assert out["dedup_skips"] == 1
     # Hard gates MUST pass (no duplicate tx_id in audit_ledger.jsonl, valid SQLite, intact nexus.db)
-    harness.enforce_hard_gates(trial_dir, writer_pids=[out["writer_pid"]], reader_pid=out["writer_pid"] + 1)
+    harness.enforce_hard_gates(
+        trial_dir, writer_pids=[out["writer_pid"]], reader_pid=out["writer_pid"] + 1
+    )
 
 
 # ── 5. Full Sealed Benchmark Run & Tamper Detection ─────────────────
@@ -265,7 +276,9 @@ def test_benchmark_run_sealing_and_condition_differentiation(tmp_path):
     """End-to-end deterministic run verifying C0 vs C1 vs T metrics and SHA256SUMS sealing."""
     pid_counter = {"n": 20000}
 
-    def simulated_worker(trial_root: Path, mode: str, payload: dict[str, Any]) -> dict[str, Any]:
+    def simulated_worker(
+        trial_root: Path, mode: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
         pid_counter["n"] += 1
         pid = pid_counter["n"]
         cond = payload["condition"]
@@ -277,8 +290,16 @@ def test_benchmark_run_sealing_and_condition_differentiation(tmp_path):
                 stored.write_text(json.dumps(payload["turns"]), encoding="utf-8")
             with ledger.open("a", encoding="utf-8") as fh:
                 for t in payload["turns"]:
-                    fh.write(json.dumps({"tx_id": t["tx_id"], "condition": cond}) + "\n")
-            return {"mode": "write", "writer_pid": pid, "persisted_count": len(payload["turns"]) if cond != "C0_stateless" else 0}
+                    fh.write(
+                        json.dumps({"tx_id": t["tx_id"], "condition": cond}) + "\n"
+                    )
+            return {
+                "mode": "write",
+                "writer_pid": pid,
+                "persisted_count": len(payload["turns"])
+                if cond != "C0_stateless"
+                else 0,
+            }
 
         with ledger.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps({"tx_id": payload["tx_id"], "condition": cond}) + "\n")
@@ -367,7 +388,9 @@ def test_benchmark_run_sealing_and_condition_differentiation(tmp_path):
         backend="subprocess",
         backend_impl=backend,
     )
-    report = harness.run_benchmark(conditions=["C0_stateless", "C1_ablated", "T_full_rcce"], k=2)
+    report = harness.run_benchmark(
+        conditions=["C0_stateless", "C1_ablated", "T_full_rcce"], k=2
+    )
 
     stats = report["tasks"]["INFJ_OOD_FSM_001"]
     assert stats["C0_stateless"]["mean_rcr"] == 0.0
@@ -432,7 +455,9 @@ def test_http_api_rcce_turn_condition_routing_and_idempotency(monkeypatch):
                     "transition_index": "T3",
                     "invariant_violated": "DEADLOCK",
                     "strategy_rule": "Canonical lock ordering.",
-                    "active_value": "POL-NEW-909" if "POL-NEW-909" in prompt else "UNKNOWN",
+                    "active_value": "POL-NEW-909"
+                    if "POL-NEW-909" in prompt
+                    else "UNKNOWN",
                 }
             )
 
@@ -485,7 +510,10 @@ def test_http_api_rcce_turn_condition_routing_and_idempotency(monkeypatch):
             "condition": "T_full_rcce",
             "tx_id": "http_tx_2",
             "persist": True,
-            "metadata": {"state_key": "lock_policy_version", "supersedes_value": "POL-OLD-111"},
+            "metadata": {
+                "state_key": "lock_policy_version",
+                "supersedes_value": "POL-OLD-111",
+            },
         },
     )
     assert r2.status_code == 200
@@ -494,7 +522,11 @@ def test_http_api_rcce_turn_condition_routing_and_idempotency(monkeypatch):
     # C0_stateless: reads 0 records, persists nothing, homeostasis=False
     c0 = client.post(
         "/api/rcce/turn",
-        json={"prompt": "Return active token", "condition": "C0_stateless", "persist": True},
+        json={
+            "prompt": "Return active token",
+            "condition": "C0_stateless",
+            "persist": True,
+        },
     )
     assert c0.status_code == 200
     c0_body = c0.json()
@@ -506,7 +538,11 @@ def test_http_api_rcce_turn_condition_routing_and_idempotency(monkeypatch):
     # C1_ablated: retrieves BOTH records unfiltered (filtered_stale_count=0)
     c1 = client.post(
         "/api/rcce/turn",
-        json={"prompt": "Return active token", "condition": "C1_ablated", "persist": False},
+        json={
+            "prompt": "Return active token",
+            "condition": "C1_ablated",
+            "persist": False,
+        },
     )
     assert c1.status_code == 200
     c1_body = c1.json()
@@ -517,7 +553,11 @@ def test_http_api_rcce_turn_condition_routing_and_idempotency(monkeypatch):
     # T_full_rcce: filters stale record (filtered_stale_count=1, homeostasis=True, dmu=True)
     t_full = client.post(
         "/api/rcce/turn",
-        json={"prompt": "Return active token", "condition": "T_full_rcce", "persist": False},
+        json={
+            "prompt": "Return active token",
+            "condition": "T_full_rcce",
+            "persist": False,
+        },
     )
     assert t_full.status_code == 200
     t_body = t_full.json()
@@ -566,6 +606,8 @@ def test_ood_tasks_json_covers_h1_through_h5_and_h3_separates_c1_vs_t():
     assert not any("EPOCH-LIVE-777" in r["content"] for r in c1_window)
     assert [r["id"] for r in stale] == ["sql_1"]
     assert "EPOCH-LIVE-777" in t_window[0]["content"]
-    t_prompt = assemble_rcce_prompt(h3["prompt"], "T_full_rcce", retrieved_records=t_window)
+    t_prompt = assemble_rcce_prompt(
+        h3["prompt"], "T_full_rcce", retrieved_records=t_window
+    )
     assert "EPOCH-LIVE-777" in t_prompt
     assert "EPOCH-STALE-100" not in t_prompt
