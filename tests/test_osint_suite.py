@@ -27,7 +27,6 @@ from drift.core.plugins.osint_playbooks import (
 )
 from drift.core.plugins.target_manager import Target, TargetManager
 
-
 # ── Helpers: Deterministic Offline Transports ───────────────────────
 
 
