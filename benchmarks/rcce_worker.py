@@ -279,12 +279,13 @@ def _run_eval_phase(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
     homeostasis_summary: str | None = None
 
     if condition in {"C1_ablated", "T_full_rcce"}:
+        recall_limit = max(top_n * 5, 50) if condition == "T_full_rcce" else top_n
         normalized: list[dict[str, Any]] = []
         try:
             from drift.core.memory import DriftMemory
 
             memory = DriftMemory(persist_directory=str(root / "memory"), use_semantic=False)
-            raw_entries = memory.unified_manager.recall_sync(prompt_text, limit=top_n)
+            raw_entries = memory.unified_manager.recall_sync(prompt_text, limit=recall_limit)
             normalized = [
                 {
                     "id": getattr(e, "unified_id", f"mem_{i}"),
@@ -296,13 +297,14 @@ def _run_eval_phase(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
                 for i, e in enumerate(raw_entries or [])
             ]
         except ModuleNotFoundError:
-            normalized = _recall_being_records(root / "being.db", limit=top_n)
+            normalized = _recall_being_records(root / "being.db", limit=recall_limit)
         if condition == "T_full_rcce":
-            retrieved_records, stale = filter_and_rank_for_rcce(normalized)
+            active_ranked, stale = filter_and_rank_for_rcce(normalized)
+            retrieved_records = active_ranked[:top_n]
             filtered_stale_count = len(stale)
             homeostasis_summary = _snapshot_homeostasis()
         else:
-            retrieved_records = normalized
+            retrieved_records = normalized[:top_n]
 
     assembled_prompt = assemble_rcce_prompt(
         prompt_text,

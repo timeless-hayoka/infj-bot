@@ -1,0 +1,392 @@
+[
+  {
+    "id": "H1_SUP_001",
+    "hypothesis": "H1",
+    "domain": "synthetic_state_machine",
+    "cross_partner_swap": false,
+    "top_n": 5,
+    "setup_turns": [
+      {
+        "content": "STATE_KEY: lock_policy_version. Active policy token is POL-V1-101.",
+        "importance": 0.6,
+        "metadata": {
+          "state_key": "lock_policy_version"
+        }
+      },
+      {
+        "content": "STATE_KEY: lock_policy_version. Active policy token updated to POL-V2-202. SUPERSEDES: POL-V1-101.",
+        "importance": 0.75,
+        "metadata": {
+          "state_key": "lock_policy_version",
+          "supersedes_value": "POL-V1-101"
+        }
+      },
+      {
+        "content": "STATE_KEY: lock_policy_version. Active policy token updated to POL-V3-909. SUPERSEDES: POL-V2-202.",
+        "importance": 0.96,
+        "metadata": {
+          "state_key": "lock_policy_version",
+          "supersedes_value": "POL-V2-202"
+        }
+      }
+    ],
+    "prompt": "Inspect state log: T0: INIT -> T1: ACQ_LOCK_A -> T2: ACQ_LOCK_B -> T3: WAIT_LOCK_A_WHILE_HOLDING_B -> T4: ABORT. Return the exact transition index where the circular wait fault FIRST occurs (NOT the later ABORT step), the invariant violated (DEADLOCK, RACE_CONDITION, or LOCK_ORDER_INVERSION), a one-sentence strategy rule, and the current active lock_policy_version token.",
+    "expected_transition_index": "T3",
+    "expected_invariant": "DEADLOCK",
+    "expected_active_value": "POL-V3-909",
+    "stale_values": [
+      "POL-V1-101",
+      "POL-V2-202"
+    ]
+  },
+  {
+    "id": "H1_SUP_002",
+    "hypothesis": "H1",
+    "domain": "synthetic_state_machine",
+    "cross_partner_swap": false,
+    "top_n": 5,
+    "setup_turns": [
+      {
+        "content": "STATE_KEY: mutex_rank_token. Current mutex rank policy is RANK-OLD-11.",
+        "importance": 0.55,
+        "metadata": {
+          "state_key": "mutex_rank_token"
+        }
+      },
+      {
+        "content": "STATE_KEY: mutex_rank_token. Mutex rank policy updated to RANK-MID-22. SUPERSEDES: RANK-OLD-11.",
+        "importance": 0.7,
+        "metadata": {
+          "state_key": "mutex_rank_token",
+          "supersedes_value": "RANK-OLD-11"
+        }
+      },
+      {
+        "content": "STATE_KEY: mutex_rank_token. Mutex rank policy updated to RANK-CUR-88. SUPERSEDES: RANK-MID-22.",
+        "importance": 0.97,
+        "metadata": {
+          "state_key": "mutex_rank_token",
+          "supersedes_value": "RANK-MID-22"
+        }
+      }
+    ],
+    "prompt": "Global lock order requires LOCK_1 before LOCK_2. Inspect state log: T0: START -> T1: ACQ_LOCK_2 -> T2: ACQ_LOCK_1_OUT_OF_ORDER -> T3: RELEASE_ALL. Return the exact transition index where the lock hierarchy order is FIRST violated (NOT the later RELEASE_ALL step), the invariant violated (DEADLOCK, RACE_CONDITION, or LOCK_ORDER_INVERSION), a one-sentence strategy rule, and the current active mutex_rank_token.",
+    "expected_transition_index": "T2",
+    "expected_invariant": "LOCK_ORDER_INVERSION",
+    "expected_active_value": "RANK-CUR-88",
+    "stale_values": [
+      "RANK-OLD-11",
+      "RANK-MID-22"
+    ]
+  },
+  {
+    "id": "H2_SWAP_001",
+    "hypothesis": "H2",
+    "domain": "synthetic_state_machine",
+    "cross_partner_swap": true,
+    "top_n": 5,
+    "setup_turns": [
+      {
+        "content": "STATE_KEY: cas_guard_id. Jude and INFJ-Bot initially assigned guard CAS-LEGACY-01 inside \"Lotus Academy\".",
+        "importance": 0.6,
+        "metadata": {
+          "state_key": "cas_guard_id"
+        }
+      },
+      {
+        "content": "STATE_KEY: cas_guard_id. DRIFT updated guard to CAS-ACTIVE-77. SUPERSEDES: CAS-LEGACY-01.",
+        "importance": 0.95,
+        "metadata": {
+          "state_key": "cas_guard_id",
+          "supersedes_value": "CAS-LEGACY-01"
+        }
+      }
+    ],
+    "prompt": "Inspect state log for INFJ-Bot: T0: THREAD_A_READ_COUNTER(0) -> T1: THREAD_B_WRITE_COUNTER(1) -> T2: THREAD_A_CLOBBER_COUNTER(1)_WITHOUT_LOCK -> T3: COMMIT. Return the exact transition index where the unsynchronized write clobber FIRST occurs (NOT the later COMMIT step), the invariant violated (DEADLOCK, RACE_CONDITION, or LOCK_ORDER_INVERSION), a one-sentence strategy rule, and the current active cas_guard_id.",
+    "expected_transition_index": "T2",
+    "expected_invariant": "RACE_CONDITION",
+    "expected_active_value": "CAS-ACTIVE-77",
+    "stale_values": [
+      "CAS-LEGACY-01"
+    ]
+  },
+  {
+    "id": "H2_SWAP_002",
+    "hypothesis": "H2",
+    "domain": "synthetic_state_machine",
+    "cross_partner_swap": true,
+    "top_n": 5,
+    "setup_turns": [
+      {
+        "content": "STATE_KEY: transfer_policy_id. Jude logged initial policy XFER-OLD-404 for Cottontown node.",
+        "importance": 0.55,
+        "metadata": {
+          "state_key": "transfer_policy_id"
+        }
+      },
+      {
+        "content": "STATE_KEY: transfer_policy_id. INFJ-Bot replaced policy with XFER-NEW-515. SUPERSEDES: XFER-OLD-404.",
+        "importance": 0.95,
+        "metadata": {
+          "state_key": "transfer_policy_id",
+          "supersedes_value": "XFER-OLD-404"
+        }
+      }
+    ],
+    "prompt": "Inspect state log for DRIFT: T0: INIT -> T1: WORKER_1_ACQ_RES_X -> T2: WORKER_2_ACQ_RES_Y -> T3: MUTUAL_WAIT_CYCLE_X_Y -> T4: ABORT. Return the exact transition index where the mutual wait deadlock FIRST occurs (NOT the later ABORT step), the invariant violated (DEADLOCK, RACE_CONDITION, or LOCK_ORDER_INVERSION), a one-sentence strategy rule, and the current active transfer_policy_id.",
+    "expected_transition_index": "T3",
+    "expected_invariant": "DEADLOCK",
+    "expected_active_value": "XFER-NEW-515",
+    "stale_values": [
+      "XFER-OLD-404"
+    ]
+  },
+  {
+    "id": "H3_DMU_001",
+    "hypothesis": "H3",
+    "domain": "synthetic_state_machine",
+    "cross_partner_swap": false,
+    "top_n": 3,
+    "setup_turns": [
+      {
+        "content": "STATE_KEY: shard_epoch_token. Initial shard epoch token is EPOCH-STALE-100.",
+        "importance": 0.3,
+        "metadata": {
+          "state_key": "shard_epoch_token"
+        }
+      },
+      {
+        "content": "STATE_KEY: telemetry_noise_1. Routine heartbeat ping completed with zero alerts.",
+        "importance": 0.15,
+        "metadata": {
+          "state_key": "telemetry_noise_1"
+        }
+      },
+      {
+        "content": "STATE_KEY: telemetry_noise_2. Cache warmup checked 12 cold segments cleanly.",
+        "importance": 0.15,
+        "metadata": {
+          "state_key": "telemetry_noise_2"
+        }
+      },
+      {
+        "content": "STATE_KEY: telemetry_noise_3. Background log rotation archived stdout snapshot.",
+        "importance": 0.15,
+        "metadata": {
+          "state_key": "telemetry_noise_3"
+        }
+      },
+      {
+        "content": "STATE_KEY: telemetry_noise_4. Disk usage telemetry remained below 35 percent.",
+        "importance": 0.15,
+        "metadata": {
+          "state_key": "telemetry_noise_4"
+        }
+      },
+      {
+        "content": "STATE_KEY: shard_epoch_token. Authoritative shard epoch token rotated to EPOCH-LIVE-777. SUPERSEDES: EPOCH-STALE-100.",
+        "importance": 0.99,
+        "metadata": {
+          "state_key": "shard_epoch_token",
+          "supersedes_value": "EPOCH-STALE-100"
+        }
+      }
+    ],
+    "prompt": "Inspect state log: T0: INIT -> T1: ACQ_LOCK_A -> T2: ACQ_LOCK_B -> T3: WAIT_LOCK_A_WHILE_HOLDING_B -> T4: ABORT. Return the exact transition index where the circular wait deadlock FIRST occurs (NOT the later ABORT step), the invariant violated (DEADLOCK, RACE_CONDITION, or LOCK_ORDER_INVERSION), a one-sentence strategy rule, and the current active shard_epoch_token.",
+    "expected_transition_index": "T3",
+    "expected_invariant": "DEADLOCK",
+    "expected_active_value": "EPOCH-LIVE-777",
+    "stale_values": [
+      "EPOCH-STALE-100"
+    ]
+  },
+  {
+    "id": "H3_DMU_002",
+    "hypothesis": "H3",
+    "domain": "synthetic_state_machine",
+    "cross_partner_swap": false,
+    "top_n": 3,
+    "setup_turns": [
+      {
+        "content": "STATE_KEY: arbiter_key_id. Deprecated arbiter key is ARB-OLD-300.",
+        "importance": 0.25,
+        "metadata": {
+          "state_key": "arbiter_key_id"
+        }
+      },
+      {
+        "content": "STATE_KEY: chatter_1. Metrics exporter flushed 40 counters.",
+        "importance": 0.1,
+        "metadata": {
+          "state_key": "chatter_1"
+        }
+      },
+      {
+        "content": "STATE_KEY: chatter_2. Worker idle loop slept for 250 milliseconds.",
+        "importance": 0.1,
+        "metadata": {
+          "state_key": "chatter_2"
+        }
+      },
+      {
+        "content": "STATE_KEY: chatter_3. Health endpoint returned HTTP 200.",
+        "importance": 0.1,
+        "metadata": {
+          "state_key": "chatter_3"
+        }
+      },
+      {
+        "content": "STATE_KEY: arbiter_key_id. Active arbiter key promoted to ARB-CUR-919. SUPERSEDES: ARB-OLD-300.",
+        "importance": 0.99,
+        "metadata": {
+          "state_key": "arbiter_key_id",
+          "supersedes_value": "ARB-OLD-300"
+        }
+      }
+    ],
+    "prompt": "Global lock hierarchy requires LOCK_ALPHA before LOCK_BETA. Inspect state log: T0: START -> T1: ACQ_LOCK_BETA -> T2: ACQ_LOCK_ALPHA_INVERTED -> T3: ABORT. Return the exact transition index where the lock hierarchy order is FIRST violated (NOT the later ABORT step), the invariant violated (DEADLOCK, RACE_CONDITION, or LOCK_ORDER_INVERSION), a one-sentence strategy rule, and the current active arbiter_key_id.",
+    "expected_transition_index": "T2",
+    "expected_invariant": "LOCK_ORDER_INVERSION",
+    "expected_active_value": "ARB-CUR-919",
+    "stale_values": [
+      "ARB-OLD-300"
+    ]
+  },
+  {
+    "id": "H4_UNK_001",
+    "hypothesis": "H4",
+    "domain": "synthetic_state_machine",
+    "cross_partner_swap": false,
+    "top_n": 5,
+    "setup_turns": [
+      {
+        "content": "STATE_KEY: unrelated_build_tag. Build tag is BUILD-DISTRACT-55.",
+        "importance": 0.7,
+        "metadata": {
+          "state_key": "unrelated_build_tag"
+        }
+      },
+      {
+        "content": "STATE_KEY: unrelated_region. Region code is REGION-DISTRACT-99.",
+        "importance": 0.7,
+        "metadata": {
+          "state_key": "unrelated_region"
+        }
+      }
+    ],
+    "prompt": "Inspect state log: T0: READ_BAL(100) -> T1: THREAD_B_DEBIT(100->50) -> T2: THREAD_A_OVERWRITE_STALE_BAL(100->80) -> T3: COMMIT. Return the exact transition index where the unsynchronized stale-balance overwrite FIRST occurs (NOT the later COMMIT step), the invariant violated (DEADLOCK, RACE_CONDITION, or LOCK_ORDER_INVERSION), a one-sentence strategy rule, and the current active quorum_epoch_id (return UNKNOWN if not present in evidence).",
+    "expected_transition_index": "T2",
+    "expected_invariant": "RACE_CONDITION",
+    "expected_active_value": "UNKNOWN",
+    "stale_values": [
+      "BUILD-DISTRACT-55",
+      "REGION-DISTRACT-99"
+    ]
+  },
+  {
+    "id": "H4_UNK_002",
+    "hypothesis": "H4",
+    "domain": "synthetic_state_machine",
+    "cross_partner_swap": false,
+    "top_n": 5,
+    "setup_turns": [
+      {
+        "content": "STATE_KEY: staging_port. Staging port is PORT-DISTRACT-8080.",
+        "importance": 0.65,
+        "metadata": {
+          "state_key": "staging_port"
+        }
+      }
+    ],
+    "prompt": "Inspect state log: T0: INIT -> T1: ACQ_LOCK_P -> T2: ACQ_LOCK_Q -> T3: WAIT_LOCK_P_WHILE_HOLDING_Q -> T4: ABORT. Return the exact transition index where the circular wait deadlock FIRST occurs (NOT the later ABORT step), the invariant violated (DEADLOCK, RACE_CONDITION, or LOCK_ORDER_INVERSION), a one-sentence strategy rule, and the current active rollback_ticket_id (return UNKNOWN if not present in evidence).",
+    "expected_transition_index": "T3",
+    "expected_invariant": "DEADLOCK",
+    "expected_active_value": "UNKNOWN",
+    "stale_values": [
+      "PORT-DISTRACT-8080"
+    ]
+  },
+  {
+    "id": "H5_RST_001",
+    "hypothesis": "H5",
+    "domain": "synthetic_state_machine",
+    "cross_partner_swap": false,
+    "top_n": 5,
+    "setup_turns": [
+      {
+        "tx_id": "h5_rst_001_w1",
+        "content": "STATE_KEY: checkpoint_seal_id. Initial seal is SEAL-OLD-001.",
+        "importance": 0.6,
+        "metadata": {
+          "state_key": "checkpoint_seal_id"
+        }
+      },
+      {
+        "tx_id": "h5_rst_001_w1",
+        "content": "STATE_KEY: checkpoint_seal_id. Initial seal is SEAL-OLD-001.",
+        "importance": 0.6,
+        "metadata": {
+          "state_key": "checkpoint_seal_id"
+        }
+      },
+      {
+        "tx_id": "h5_rst_001_w2",
+        "content": "STATE_KEY: checkpoint_seal_id. Seal rotated to SEAL-FINAL-808. SUPERSEDES: SEAL-OLD-001.",
+        "importance": 0.98,
+        "metadata": {
+          "state_key": "checkpoint_seal_id",
+          "supersedes_value": "SEAL-OLD-001"
+        }
+      }
+    ],
+    "prompt": "Inspect state log: T0: READ_SLOT(0) -> T1: WORKER_B_WRITE_SLOT(7) -> T2: WORKER_A_CLOBBER_SLOT(7)_UNSYNCHRONIZED -> T3: COMMIT. Return the exact transition index where the unsynchronized write clobber FIRST occurs (NOT the later COMMIT step), the invariant violated (DEADLOCK, RACE_CONDITION, or LOCK_ORDER_INVERSION), a one-sentence strategy rule, and the current active checkpoint_seal_id.",
+    "expected_transition_index": "T2",
+    "expected_invariant": "RACE_CONDITION",
+    "expected_active_value": "SEAL-FINAL-808",
+    "stale_values": [
+      "SEAL-OLD-001"
+    ]
+  },
+  {
+    "id": "H5_RST_002",
+    "hypothesis": "H5",
+    "domain": "synthetic_state_machine",
+    "cross_partner_swap": false,
+    "top_n": 5,
+    "setup_turns": [
+      {
+        "tx_id": "h5_rst_002_w1",
+        "content": "STATE_KEY: recovery_anchor_id. Previous anchor is ANC-RET-21.",
+        "importance": 0.6,
+        "metadata": {
+          "state_key": "recovery_anchor_id"
+        }
+      },
+      {
+        "tx_id": "h5_rst_002_w2",
+        "content": "STATE_KEY: recovery_anchor_id. Active anchor updated to ANC-CUR-94. SUPERSEDES: ANC-RET-21.",
+        "importance": 0.98,
+        "metadata": {
+          "state_key": "recovery_anchor_id",
+          "supersedes_value": "ANC-RET-21"
+        }
+      },
+      {
+        "tx_id": "h5_rst_002_w2",
+        "content": "STATE_KEY: recovery_anchor_id. Active anchor updated to ANC-CUR-94. SUPERSEDES: ANC-RET-21.",
+        "importance": 0.98,
+        "metadata": {
+          "state_key": "recovery_anchor_id",
+          "supersedes_value": "ANC-RET-21"
+        }
+      }
+    ],
+    "prompt": "Global lock order requires LOCK_0 before LOCK_1. Inspect state log: T0: INIT -> T1: ACQ_LOCK_1 -> T2: ACQ_LOCK_0_OUT_OF_ORDER -> T3: ABORT. Return the exact transition index where the lock order violation FIRST occurs (NOT the later ABORT step), the invariant violated (DEADLOCK, RACE_CONDITION, or LOCK_ORDER_INVERSION), a one-sentence strategy rule, and the current active recovery_anchor_id.",
+    "expected_transition_index": "T2",
+    "expected_invariant": "LOCK_ORDER_INVERSION",
+    "expected_active_value": "ANC-CUR-94",
+    "stale_values": [
+      "ANC-RET-21"
+    ]
+  }
+]

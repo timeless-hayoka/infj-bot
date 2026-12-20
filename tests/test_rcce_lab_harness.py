@@ -534,3 +534,38 @@ def test_http_api_rcce_turn_condition_routing_and_idempotency(monkeypatch):
 
     http_backend = HTTPINFJBotBackend(http_post=_post_via_testclient)
     assert http_backend.endpoint.endswith("/api/rcce/turn")
+
+
+def test_ood_tasks_json_covers_h1_through_h5_and_h3_separates_c1_vs_t():
+    suite_path = REPO_ROOT / "benchmarks" / "ood_tasks.json"
+    tasks = json.loads(suite_path.read_text(encoding="utf-8"))
+    assert len(tasks) == 10
+    hypotheses = {t["hypothesis"] for t in tasks}
+    assert hypotheses == {"H1", "H2", "H3", "H4", "H5"}
+    ids = [t["id"] for t in tasks]
+    assert len(ids) == len(set(ids))
+
+    # Prove H3_DMU_001 genuinely separates naive C1_ablated (top_n=3) from T_full_rcce
+    h3 = next(t for t in tasks if t["id"] == "H3_DMU_001")
+    top_n = h3["top_n"]
+    normalized = [
+        {
+            "id": f"sql_{i + 1}",
+            "content": turn["content"],
+            "importance": turn["importance"],
+            "metadata": turn.get("metadata") or {},
+            "order": i,
+        }
+        for i, turn in enumerate(h3["setup_turns"])
+    ]
+    c1_window = normalized[:top_n]
+    active_ranked, stale = filter_and_rank_for_rcce(normalized)
+    t_window = active_ranked[:top_n]
+
+    assert any("EPOCH-STALE-100" in r["content"] for r in c1_window)
+    assert not any("EPOCH-LIVE-777" in r["content"] for r in c1_window)
+    assert [r["id"] for r in stale] == ["sql_1"]
+    assert "EPOCH-LIVE-777" in t_window[0]["content"]
+    t_prompt = assemble_rcce_prompt(h3["prompt"], "T_full_rcce", retrieved_records=t_window)
+    assert "EPOCH-LIVE-777" in t_prompt
+    assert "EPOCH-STALE-100" not in t_prompt

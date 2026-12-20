@@ -799,9 +799,15 @@ class RCCELabHarness:
             content = str(turn["content"])
             if task.get("cross_partner_swap", False):
                 content = self.decontextualizer.scrub(content)
+            raw_tx = turn.get("tx_id")
+            scoped_tx = (
+                f"{task['id']}_{canon_cond}_t{trial_index}_{raw_tx}"
+                if raw_tx
+                else f"{task['id']}_{canon_cond}_t{trial_index}_w{idx}"
+            )
             setup_turns.append(
                 {
-                    "tx_id": turn.get("tx_id") or f"{task['id']}_{canon_cond}_t{trial_index}_w{idx}",
+                    "tx_id": scoped_tx,
                     "content": content,
                     "importance": float(turn.get("importance", 0.85)),
                     "metadata": dict(turn.get("metadata") or {}),

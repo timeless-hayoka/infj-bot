@@ -2356,9 +2356,10 @@ async def api_rcce_turn(request: Request):
     homeostasis_summary: str | None = None
 
     if condition in {"C1_ablated", "T_full_rcce"}:
+        recall_limit = max(top_n * 5, 50) if condition == "T_full_rcce" else top_n
         mem = _get_memory()
         raw_entries = await asyncio.to_thread(
-            mem.unified_manager.recall_sync, prompt_text, limit=top_n
+            mem.unified_manager.recall_sync, prompt_text, limit=recall_limit
         )
         normalized = [
             {
@@ -2371,11 +2372,12 @@ async def api_rcce_turn(request: Request):
             for i, e in enumerate(raw_entries or [])
         ]
         if condition == "T_full_rcce":
-            retrieved_records, stale = filter_and_rank_for_rcce(normalized)
+            active_ranked, stale = filter_and_rank_for_rcce(normalized)
+            retrieved_records = active_ranked[:top_n]
             filtered_stale_count = len(stale)
             homeostasis_summary = _snapshot_homeostasis_summary()
         else:
-            retrieved_records = normalized
+            retrieved_records = normalized[:top_n]
 
     assembled_prompt = assemble_rcce_prompt(
         prompt_text,
