@@ -43,7 +43,7 @@ import sys
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib import error as urllib_error
@@ -108,7 +108,7 @@ class DeterminismManifest:
     memory_percent: float
     baseline_hashes: dict[str, str]
     timestamp_utc: str = field(
-        default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds")
+        default_factory=lambda: datetime.now(UTC).isoformat(timespec="seconds")
     )
 
 
@@ -643,7 +643,7 @@ class RCCELabHarness:
                 .decode("utf-8")
                 .strip()
             )
-        except Exception:
+        except (OSError, subprocess.SubprocessError):
             git_hash = "untracked_workspace"
 
         cpu_pct = psutil.cpu_percent(interval=0.05) if psutil else -1.0
@@ -914,7 +914,7 @@ class RCCELabHarness:
         for c in conds:
             validate_condition(c)
 
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
         run_dir = self.results_dir / f"rcce_run_{stamp}_{secrets.token_hex(4)}"
         run_dir.mkdir(parents=True, exist_ok=False)
 

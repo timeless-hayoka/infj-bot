@@ -116,11 +116,12 @@ def filter_and_rank_for_rcce(
         skey = _extract_state_key(rec)
 
         is_stale = False
-        if meta.get("is_stale") or meta.get("retired"):
-            is_stale = True
-        elif skey and latest_order_by_key.get(skey, seq) > seq:
-            is_stale = True
-        elif rec_id and rec_id in superseded_tokens:
+        if (
+            meta.get("is_stale")
+            or meta.get("retired")
+            or (skey and latest_order_by_key.get(skey, seq) > seq)
+            or (rec_id and rec_id in superseded_tokens)
+        ):
             is_stale = True
         else:
             # Check if a later record explicitly superseded a token contained in this

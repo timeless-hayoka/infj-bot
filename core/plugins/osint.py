@@ -21,7 +21,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -69,7 +69,7 @@ SECURITY_HEADERS: tuple[str, ...] = (
 
 
 def _utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _extract_host(target: str) -> str:
@@ -942,7 +942,7 @@ class OSINTPlugin:
                 )
             entries = json.loads(resp.get("body") or "[]")
             if not isinstance(entries, list):
-                raise ValueError("CT response payload must be a JSON list")
+                raise TypeError("CT response payload must be a JSON list")
         except Exception as exc:
             logger.exception("CT collector failed for %s", host)
             return CollectorResult(

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from drift.core.plugins.osint_memory import OSINTIntelMemory
 from drift.core.plugins.target_manager import Target, TargetManager
+
 from interfaces.cli import build_parser
 
 ROOT = Path(__file__).resolve().parents[1]

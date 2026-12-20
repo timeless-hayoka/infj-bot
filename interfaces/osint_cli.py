@@ -20,16 +20,10 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from drift.config_adapter import PROJECT_ROOT
-from drift.core.plugins.osint import CollectorResult, OSINTPlugin
-from drift.core.plugins.osint_playbooks import (
-    DossierBuilder,
-    PlaybookRunner,
-    list_playbooks,
-)
 
+def _make_plugin(args: argparse.Namespace):
+    from drift.core.plugins.osint import OSINTPlugin
 
-def _make_plugin(args: argparse.Namespace) -> OSINTPlugin:
     db_path = Path(args.db_path) if getattr(args, "db_path", None) else None
     return OSINTPlugin(db_path=db_path)
 
@@ -38,7 +32,7 @@ def _emit_json(payload: Any) -> None:
     print(json.dumps(payload, indent=2, ensure_ascii=True, default=str))
 
 
-def _collector_exit_code(result: CollectorResult) -> int:
+def _collector_exit_code(result: Any) -> int:
     if result.ok:
         return 0
     if result.status == "blocked_scope":
@@ -46,7 +40,7 @@ def _collector_exit_code(result: CollectorResult) -> int:
     return 1
 
 
-def _print_collector_result(result: CollectorResult, as_json: bool) -> int:
+def _print_collector_result(result: Any, as_json: bool) -> int:
     if as_json:
         _emit_json(result.to_dict())
         return _collector_exit_code(result)
@@ -245,6 +239,8 @@ def cmd_osint_resolve(args: argparse.Namespace) -> int:
 
 
 def cmd_osint_playbook_list(args: argparse.Namespace) -> int:
+    from drift.core.plugins.osint_playbooks import list_playbooks
+
     playbooks = list_playbooks()
     if args.json:
         _emit_json(playbooks)
@@ -256,6 +252,8 @@ def cmd_osint_playbook_list(args: argparse.Namespace) -> int:
 
 
 def cmd_osint_playbook_run(args: argparse.Namespace) -> int:
+    from drift.core.plugins.osint_playbooks import PlaybookRunner
+
     plugin = _make_plugin(args)
     runner = PlaybookRunner(plugin)
     try:
@@ -286,6 +284,8 @@ def cmd_osint_playbook_run(args: argparse.Namespace) -> int:
 
 
 def cmd_osint_correlate(args: argparse.Namespace) -> int:
+    from drift.core.plugins.osint_playbooks import PlaybookRunner
+
     plugin = _make_plugin(args)
     runner = PlaybookRunner(plugin)
     graph = runner.correlator.correlate(
@@ -306,6 +306,8 @@ def cmd_osint_correlate(args: argparse.Namespace) -> int:
 
 
 def cmd_osint_dossier(args: argparse.Namespace) -> int:
+    from drift.core.plugins.osint_playbooks import DossierBuilder
+
     plugin = _make_plugin(args)
     builder = DossierBuilder(plugin)
     if args.export:
@@ -347,6 +349,8 @@ def cmd_osint_dossier(args: argparse.Namespace) -> int:
 
 
 def cmd_osint_demo(args: argparse.Namespace) -> int:
+    from drift.config_adapter import PROJECT_ROOT
+
     out_dir = (
         Path(args.out_dir)
         if args.out_dir

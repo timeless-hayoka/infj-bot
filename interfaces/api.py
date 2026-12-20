@@ -2299,7 +2299,7 @@ def _snapshot_homeostasis_summary() -> str:
             f"| crisis={bool(getattr(homeo, 'crisis_mode', False))} "
             f"| weather={getattr(homeo, 'weather', 'clear')}"
         )
-    except Exception:
+    except (ImportError, OSError, RuntimeError):
         return "load=0.0 | crisis=false | weather=clear"
 
 
@@ -2402,7 +2402,7 @@ async def api_rcce_turn(request: Request):
             from drift.core.unified_memory import Event
 
             event_obj: object = Event(type="learned_knowledge", content=prompt_text)
-        except Exception:
+        except (ImportError, ModuleNotFoundError):
             event_obj = SimpleNamespace(type="learned_knowledge", content=prompt_text)
 
         mem = _get_memory()

@@ -14,6 +14,11 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from drift.core.rcce_routing import (
+    assemble_rcce_prompt,
+    filter_and_rank_for_rcce,
+    validate_condition,
+)
 
 from benchmarks.rcce_lab_harness import (
     DEFAULT_OOD_TASKS,
@@ -26,11 +31,6 @@ from benchmarks.rcce_lab_harness import (
     RCCELabHarness,
     SchemaCorruptionFailure,
     StrictStateMachineGrader,
-)
-from drift.core.rcce_routing import (
-    assemble_rcce_prompt,
-    filter_and_rank_for_rcce,
-    validate_condition,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]

@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
 from drift.core.cognitive_architecture import CognitiveArchitecture, LoopStep
 from drift.core.plugins.osint import (
     OSINTPlugin,

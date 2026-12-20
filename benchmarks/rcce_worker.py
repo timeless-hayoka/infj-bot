@@ -11,12 +11,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import sqlite3
 import sys
 import time
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger("drift.rcce_worker")
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -233,8 +236,8 @@ def _run_write_phase(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
             homeo = get_homeostasis()
             if hasattr(homeo, "save"):
                 homeo.save()
-        except Exception:
-            pass
+        except (ImportError, OSError, RuntimeError):
+            logger.debug("Homeostasis save unavailable in worker", exc_info=True)
 
     return {
         "mode": "write",
@@ -257,7 +260,7 @@ def _snapshot_homeostasis() -> str:
             f"| crisis={bool(getattr(homeo, 'crisis_mode', False))} "
             f"| weather={getattr(homeo, 'weather', 'clear')}"
         )
-    except Exception:
+    except (ImportError, OSError, RuntimeError):
         return "load=0.0 | crisis=false | weather=clear"
 
 

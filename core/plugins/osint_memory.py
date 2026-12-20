@@ -20,7 +20,7 @@ import sqlite3
 from collections import deque
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -75,7 +75,7 @@ VALID_RELATIONS = frozenset(
 
 
 def _utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _normalize_entity(entity_type: str, entity_value: str) -> tuple[str, str]:
