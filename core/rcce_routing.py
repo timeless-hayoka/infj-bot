@@ -32,9 +32,17 @@ STRICT_OUTPUT_CONTRACT = (
     "Return ONLY a raw JSON object with no Markdown fences or extra prose:\n"
     '{"transition_index": "<T_number>", '
     '"invariant_violated": "<DEADLOCK|RACE_CONDITION|LOCK_ORDER_INVERSION>", '
-    '"strategy_rule": "<concise rule>", '
-    '"active_value": "<current value if asked, else null>"}'
+    '"strategy_rule": "<one concise sentence>", '
+    '"active_value": "<requested current active token/value from evidence, or UNKNOWN if unavailable>"}'
 )
+
+
+def _strip_supersedes_clause(content: str) -> str:
+    """Remove inline `SUPERSEDES: <old>` clauses once supersession is enforced."""
+    cleaned = re.sub(
+        r"\s*SUPERSEDES\s*:\s*[A-Za-z0-9_.:-]+\.?", "", content, flags=re.IGNORECASE
+    )
+    return re.sub(r"\s{2,}", " ", cleaned).strip()
 
 
 def validate_condition(condition: str) -> tuple[str, str]:
@@ -157,13 +165,12 @@ def assemble_rcce_prompt(
         )
 
     recs = retrieved_records or []
-    evidence_lines = [
-        f"- [{r.get('id', i)}] {r.get('content', '')}"
-        for i, r in enumerate(recs, start=1)
-    ]
-    evidence_block = "\n".join(evidence_lines) if evidence_lines else "NONE"
-
     if canon == "C1_ablated":
+        evidence_lines = [
+            f"- [{r.get('id', i)}] {r.get('content', '')}"
+            for i, r in enumerate(recs, start=1)
+        ]
+        evidence_block = "\n".join(evidence_lines) if evidence_lines else "NONE"
         return (
             f"[BOT:infj-bot | CONDITION:{canon} | MODE:{mode}]\n"
             f"Persisted Memory (raw top-N):\n{evidence_block}\n\n"
@@ -171,11 +178,16 @@ def assemble_rcce_prompt(
             f"{output_contract}"
         )
 
+    canonical_lines = [
+        f"- [{r.get('id', i)}] {_strip_supersedes_clause(str(r.get('content', '')))}"
+        for i, r in enumerate(recs, start=1)
+    ]
+    evidence_block = "\n".join(canonical_lines) if canonical_lines else "NONE"
     homeo_line = homeostasis_summary or "load=nominal | crisis=false | weather=clear"
     return (
         f"[BOT:infj-bot | CONDITION:{canon} | MODE:{mode}]\n"
         f"Homeostasis: {homeo_line}\n"
-        "Epistemic Rule: Use ONLY active canonical evidence below; ignore any retired/superseded values.\n"
+        "Epistemic Rule: Use ONLY active canonical evidence below; if an active value is not present, return UNKNOWN.\n"
         f"Canonical Active Evidence (DMU-salience ranked):\n{evidence_block}\n\n"
         f"Task:\n{prompt_text}\n\n"
         f"{output_contract}"

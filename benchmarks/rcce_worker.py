@@ -338,7 +338,17 @@ def _run_eval_phase(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
         req_body = json.dumps(
             {
                 "model": model_name,
-                "messages": [{"role": "user", "content": assembled_prompt}],
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": (
+                            "You are a strict JSON evaluator. Output ONLY a single valid JSON object "
+                            "matching the requested keys with no preamble, explanation, or Markdown fences."
+                        ),
+                    },
+                    {"role": "user", "content": assembled_prompt},
+                ],
+                "format": "json",
                 "stream": False,
                 "think": False,
                 "options": {

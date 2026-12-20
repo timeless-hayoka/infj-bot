@@ -185,6 +185,7 @@ def test_prompt_decontextualizer_and_rcce_supersession_filtering():
 
     p_t = assemble_rcce_prompt("Check T3", "T_full_rcce", retrieved_records=active)
     assert "POL-NEW-909" in p_t and "Homeostasis:" in p_t
+    assert "POL-OLD-111" not in p_t
 
     with pytest.raises(ValueError):
         validate_condition("BOGUS_CONDITION")
