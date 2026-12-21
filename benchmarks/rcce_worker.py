@@ -274,6 +274,7 @@ def _run_eval_phase(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
     from drift.core.rcce_routing import (
         assemble_rcce_prompt,
         filter_and_rank_for_rcce,
+        generate_rcce_isolated,
         validate_condition,
     )
 
@@ -342,7 +343,12 @@ def _run_eval_phase(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
         if not brain.local_bridge.is_available():
             raise RuntimeError("Local Ollama bridge unavailable in DriftBrain")
 
-        response = brain.agent_turn(assembled_prompt, tools_enabled=False)
+        response = generate_rcce_isolated(
+            brain,
+            assembled_prompt,
+            condition,
+            raw_user_input=prompt_text,
+        )
         last_meta = getattr(brain, "last_response_metadata", None) or {}
         eval_count = getattr(brain, "last_eval_count", None) or last_meta.get(
             "eval_count"

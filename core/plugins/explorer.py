@@ -176,6 +176,19 @@ class AutonomousExplorer:
             ).fetchall()
         return [dict(r) for r in rows]
 
+    def format_prompt_snippet(self) -> str:
+        """Format pending autonomous exploration topics for prompt context."""
+        try:
+            queue = self.get_queue()
+        except (sqlite3.Error, OSError):
+            return ""
+        if not queue:
+            return ""
+        topics = ", ".join(
+            str(item.get("topic", ""))[:40] for item in queue[:3] if item.get("topic")
+        )
+        return f"[Explorer] Queued topics ({len(queue)}): {topics}" if topics else ""
+
     def cycle(self, context):
         from drift.core.being import get_being
 
@@ -223,8 +236,9 @@ def _register():
                 instance_factory=AutonomousExplorer,
                 cycle_handler="cycle",
                 cycle_frequency=1,
+                cycle_condition="always",
                 cycle_priority=50,
-                prompt_formatter=None,
+                prompt_formatter="format_prompt_snippet",
                 prompt_priority=50,
                 prompt_section="cognitive",
             )

@@ -13,18 +13,21 @@ import json
 import logging
 import random
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Optional
+from types import MappingProxyType
+from typing import Any
 
 from drift.core.config import DATA_DIR
 
 logger = logging.getLogger("drift")
 
 ARCHITECTURE_DB = DATA_DIR / "cognitive_architecture.db"
+DEFAULT_METADATA: Mapping[str, Any] = MappingProxyType({})
+_UNINITIALIZED_ARCH: Any = object()
 
 # Modules that the architecture cannot function without
 CORE_PLUGINS = {"being", "memory", "emotional_field", "values", "brain"}
@@ -68,6 +71,52 @@ def _sqlite_connection(db_path: str):
         conn.close()
 
 
+class UninitializedPluginRuntime:
+    """Explicit placeholder before a plugin runtime instance is instantiated."""
+
+    def is_ready(self) -> bool:
+        return False
+
+    def status(self) -> str:
+        return "uninitialized"
+
+
+def uninitialized_runtime_factory() -> UninitializedPluginRuntime:
+    """Return a fresh uninitialized runtime placeholder."""
+    return UninitializedPluginRuntime()
+
+
+class DefaultPluginRuntime:
+    """Fallback runtime instantiated when a plugin uses the default factory."""
+
+    def __init__(self, name: str = "default_plugin"):
+        self.name = name
+        self.cycle_count: int = 0
+        self.last_iteration: int = 0
+        self.last_run_at: str = ""
+
+    def is_ready(self) -> bool:
+        return True
+
+    def cycle(self, context: Any) -> bool:
+        self.cycle_count += 1
+        self.last_iteration = getattr(context, "iteration", self.cycle_count)
+        self.last_run_at = datetime.now().isoformat()
+        return True
+
+    def format_prompt_snippet(self) -> str:
+        if self.cycle_count == 0:
+            return ""
+        return (
+            f"[{self.name}] cycles={self.cycle_count} last_iter={self.last_iteration}"
+        )
+
+
+def default_instance_factory() -> DefaultPluginRuntime:
+    """Default factory creating a live DefaultPluginRuntime instance."""
+    return DefaultPluginRuntime()
+
+
 @dataclass
 class CycleContext:
     """Context passed to every plugin's cycle method."""
@@ -78,9 +127,32 @@ class CycleContext:
     brain: Any
     iteration: int
     minutes_since_interaction: float
-    last_interaction_time: datetime | None
+    last_interaction_time: datetime = field(default_factory=datetime.now)
     last_user_input: str = ""
-    last_interaction: dict | None = None
+    last_interaction: dict[str, Any] = field(default_factory=dict)
+
+    def seconds_since_interaction(self) -> float:
+        """Compute elapsed seconds since `last_interaction_time`."""
+        return max(0.0, (datetime.now() - self.last_interaction_time).total_seconds())
+
+    def record_interaction(
+        self,
+        user_input: str,
+        response: str = "",
+        metadata: Mapping[str, Any] = DEFAULT_METADATA,
+    ) -> dict[str, Any]:
+        """Record the latest interaction and refresh timestamps."""
+        now = datetime.now()
+        self.last_interaction_time = now
+        self.minutes_since_interaction = 0.0
+        self.last_user_input = user_input
+        self.last_interaction = {
+            "timestamp": now.isoformat(),
+            "user_input": user_input,
+            "response": response,
+            "metadata": dict(metadata),
+        }
+        return self.last_interaction
 
 
 @dataclass
@@ -90,17 +162,19 @@ class CognitivePlugin:
     name: str
     description: str
     module_path: str
-    instance_factory: Callable | None = None
-    instance: Any = field(default=None, repr=False)
+    instance_factory: Callable[[], Any] = default_instance_factory
+    instance: Any = field(default_factory=uninitialized_runtime_factory, repr=False)
 
     # Consciousness loop
-    cycle_handler: str | None = None
+    cycle_handler: str = "cycle"
     cycle_frequency: int = 1
-    cycle_condition: str | None = None  # e.g. "random(0.25)"
+    cycle_condition: str = (
+        "always"  # "always", "never", "random(0.25)", "idle(>5)", "every(3)"
+    )
     cycle_priority: int = 50
 
     # Prompt injection
-    prompt_formatter: str | None = None
+    prompt_formatter: str = "format_prompt_snippet"
     prompt_priority: int = 50
     prompt_section: str = "cognitive"  # core, cognitive, analysis, context
 
@@ -113,29 +187,74 @@ class CognitivePlugin:
     is_user_created: bool = False
     created_at: str = field(default_factory=lambda: datetime.now().isoformat())
 
-    def should_run_cycle(self, iteration: int) -> bool:
+    def is_instance_ready(self) -> bool:
+        """Return True when `instance` holds an active runtime object."""
+        return self.instance is not None and not isinstance(
+            self.instance, UninitializedPluginRuntime
+        )
+
+    def ensure_instance(self) -> Any:
+        """Instantiate and cache the plugin runtime via `instance_factory` if needed."""
+        if not self.is_instance_ready() and callable(self.instance_factory):
+            try:
+                self.instance = self.instance_factory()
+            except Exception:
+                logger.exception(
+                    "Failed to instantiate plugin '%s' via factory", self.name
+                )
+        return self.instance
+
+    def evaluate_cycle_condition(
+        self, iteration: int = 0, minutes_since_interaction: float = 0.0
+    ) -> bool:
+        """Evaluate `cycle_condition` (`always`, `never`, `random(p)`, `idle(>N)`, `every(N)`)."""
+        cond = (self.cycle_condition or "always").strip().lower()
+        if cond in ("", "always"):
+            return True
+        if cond == "never":
+            return False
+        if cond.startswith("random(") and cond.endswith(")"):
+            try:
+                prob = float(cond[len("random(") : -1])
+                return random.random() < prob
+            except ValueError:
+                return False
+        if cond.startswith("idle(>") and cond.endswith(")"):
+            try:
+                threshold = float(cond[len("idle(>") : -1])
+                return minutes_since_interaction > threshold
+            except ValueError:
+                return False
+        if cond.startswith("every(") and cond.endswith(")"):
+            try:
+                step = int(cond[len("every(") : -1])
+                return step > 0 and (iteration % step == 0)
+            except ValueError:
+                return False
+        return True
+
+    def should_run_cycle(
+        self, iteration: int, minutes_since_interaction: float = 0.0
+    ) -> bool:
         """Determine if this plugin should run on the given loop iteration."""
         if not self.enabled:
             return False
-        if self.cycle_handler is None:
+        if not self.cycle_handler:
             return False
         if iteration % self.cycle_frequency != 0:
             return False
-        if self.cycle_condition and self.cycle_condition.startswith("random("):
-            prob = float(self.cycle_condition.replace("random(", "").replace(")", ""))
-            return random.random() < prob
-        return True
+        return self.evaluate_cycle_condition(iteration, minutes_since_interaction)
 
     def run_cycle(self, context: CycleContext) -> bool:
         """Return True only when the configured handler completes."""
-        if self.instance is None or not self.enabled:
+        if not self.is_instance_ready() or not self.enabled:
             return False
 
         if not self.cycle_handler:
             return False
 
         try:
-            handler = getattr(self.instance, self.cycle_handler, None)
+            handler = getattr(self.instance, self.cycle_handler, False)
 
             if not callable(handler):
                 return False
@@ -153,7 +272,11 @@ class CognitivePlugin:
 
     def format_prompt(self) -> str:
         """Get prompt snippet from this plugin if configured."""
-        if self.instance is None or not self.enabled or not self.prompt_formatter:
+        if (
+            not self.is_instance_ready()
+            or not self.enabled
+            or not self.prompt_formatter
+        ):
             return ""
         if hasattr(self.instance, self.prompt_formatter):
             try:
@@ -168,25 +291,20 @@ class LoopStep:
     """A runnable step in the consciousness loop."""
 
     plugin: CognitivePlugin
-    instance: Any = field(default=None, repr=False)
+    instance: Any = field(default_factory=uninitialized_runtime_factory, repr=False)
 
     def __post_init__(self):
-        if self.instance is None:
-            if self.plugin.instance is not None:
-                self.instance = self.plugin.instance
-            elif self.plugin.instance_factory is not None:
-                try:
-                    self.instance = self.plugin.instance_factory()
-                except Exception:
-                    logger.exception(
-                        "Failed to instantiate plugin '%s' in LoopStep",
-                        self.plugin.name,
-                    )
-            if self.instance is not None:
-                self.plugin.instance = self.instance
+        if self.instance is None or isinstance(
+            self.instance, UninitializedPluginRuntime
+        ):
+            self.instance = self.plugin.ensure_instance()
+        elif not self.plugin.is_instance_ready():
+            self.plugin.instance = self.instance
 
-    def should_run(self, iteration: int) -> bool:
-        return self.plugin.should_run_cycle(iteration)
+    def should_run(
+        self, iteration: int, minutes_since_interaction: float = 0.0
+    ) -> bool:
+        return self.plugin.should_run_cycle(iteration, minutes_since_interaction)
 
     def run(self, context: CycleContext) -> bool:
         return self.plugin.run_cycle(context)
@@ -207,28 +325,45 @@ class PluginProposal:
     purpose: str = ""
     rationale: str = ""
     status: str = "pending"  # pending, approved, rejected, installed
-    reviewed_at: str | None = None
-    installed_at: str | None = None
+    reviewed_at: str = "unreviewed"
+    installed_at: str = "not_installed"
+
+    def mark_reviewed(self, status: str) -> str:
+        """Update proposal review status and record timestamp."""
+        self.status = status
+        self.reviewed_at = datetime.now().isoformat()
+        return self.reviewed_at
+
+    def mark_installed(self) -> str:
+        """Mark proposal installed and record installation timestamp."""
+        self.status = "installed"
+        self.installed_at = datetime.now().isoformat()
+        return self.installed_at
 
 
 class CognitiveArchitecture:
     """The registry and orchestrator of all cognitive abilities."""
 
-    _instance: Optional["CognitiveArchitecture"] = None
+    _instance: Any = _UNINITIALIZED_ARCH
     _initialized: bool = False
 
     def __new__(cls, *args, **kwargs):
-        if cls._instance is None:
+        if cls._instance is _UNINITIALIZED_ARCH:
             cls._instance = super().__new__(cls)
             cls._instance._initialized = False
         return cls._instance
 
     @classmethod
+    def is_initialized_singleton(cls) -> bool:
+        """Return True when the CognitiveArchitecture singleton has been created."""
+        return cls._instance is not _UNINITIALIZED_ARCH
+
+    @classmethod
     def reset_instance(cls):
         """Reset the singleton. Used primarily in tests."""
-        cls._instance = None
+        cls._instance = _UNINITIALIZED_ARCH
 
-    def __init__(self, db_path: Path | None = None):
+    def __init__(self, db_path: Path = ARCHITECTURE_DB):
         if self._initialized:
             return
         self.db_path = str(db_path or ARCHITECTURE_DB)
@@ -304,11 +439,12 @@ class CognitiveArchitecture:
             name=row["name"],
             description=row["description"] or "",
             module_path=row["module_path"] or row["name"],
-            cycle_handler=row["cycle_handler"],
+            instance_factory=default_instance_factory,
+            cycle_handler=row["cycle_handler"] or "cycle",
             cycle_frequency=row["cycle_frequency"] or 1,
-            cycle_condition=row["cycle_condition"],
+            cycle_condition=row["cycle_condition"] or "always",
             cycle_priority=row["cycle_priority"] or 50,
-            prompt_formatter=row["prompt_formatter"],
+            prompt_formatter=row["prompt_formatter"] or "format_prompt_snippet",
             prompt_priority=row["prompt_priority"] or 50,
             prompt_section=row["prompt_section"] or "cognitive",
             commands=json.loads(row["commands"]) if row["commands"] else {},
@@ -342,7 +478,7 @@ class CognitiveArchitecture:
         if plugin.name in self._plugins:
             # Update existing — preserve wired instance and enabled state
             existing = self._plugins[plugin.name]
-            if existing.instance is not None:
+            if existing.is_instance_ready():
                 plugin.instance = existing.instance
             plugin.enabled = existing.enabled
 
@@ -411,6 +547,19 @@ class CognitiveArchitecture:
     def get_plugin(self, name: str) -> CognitivePlugin | None:
         return self._plugins.get(name)
 
+    def resolve_plugin(self, name: str) -> CognitivePlugin:
+        """Return registered plugin or a live fallback CognitivePlugin runtime."""
+        found = self._plugins.get(name)
+        if found is not None:
+            return found
+        return CognitivePlugin(
+            name=name,
+            description=f"Fallback plugin runtime for '{name}'",
+            module_path=name,
+            instance=DefaultPluginRuntime(name=name),
+            enabled=False,
+        )
+
     def get_enabled_plugins(self) -> list[CognitivePlugin]:
         return [p for p in self._plugins.values() if p.enabled]
 
@@ -440,8 +589,9 @@ class CognitiveArchitecture:
 
     def run_cycles(self, context: CycleContext):
         """Run all enabled cycle handlers for the current iteration."""
+        minutes_idle = getattr(context, "minutes_since_interaction", 0.0)
         for step in self.get_loop_steps():
-            if step.should_run(context.iteration):
+            if step.should_run(context.iteration, minutes_idle):
                 step.run(context)
 
     def assemble_prompt_sections(self) -> dict[str, list[str]]:
@@ -491,10 +641,10 @@ class CognitiveArchitecture:
         )
         return proposal
 
-    def get_proposals(self, status: str | None = None) -> list[PluginProposal]:
+    def get_proposals(self, status: str = "all") -> list[PluginProposal]:
         with _sqlite_connection(self.db_path) as conn:
             conn.row_factory = sqlite3.Row
-            if status:
+            if status and status != "all":
                 rows = conn.execute(
                     "SELECT * FROM plugin_proposals WHERE status = ? ORDER BY timestamp DESC",
                     (status,),
@@ -516,28 +666,36 @@ class CognitiveArchitecture:
             purpose=row["purpose"] or "",
             rationale=row["rationale"] or "",
             status=row["status"],
-            reviewed_at=row["reviewed_at"],
-            installed_at=row["installed_at"],
+            reviewed_at=row["reviewed_at"] or "unreviewed",
+            installed_at=row["installed_at"] or "not_installed",
         )
+
+    def _lookup_proposal_name(self, conn: sqlite3.Connection, proposal_id: int) -> str:
+        row = conn.execute(
+            "SELECT name FROM plugin_proposals WHERE id = ?", (proposal_id,)
+        ).fetchone()
+        return str(row[0]) if row and row[0] else f"proposal_{proposal_id}"
 
     def approve_proposal(self, proposal_id: int) -> bool:
         with _sqlite_connection(self.db_path) as conn:
+            plugin_name = self._lookup_proposal_name(conn, proposal_id)
             conn.execute(
                 "UPDATE plugin_proposals SET status = 'approved', reviewed_at = ? WHERE id = ?",
                 (datetime.now().isoformat(), proposal_id),
             )
             conn.commit()
-        self._record_event("approved", None, f"Approved proposal {proposal_id}")
+        self._record_event("approved", plugin_name, f"Approved proposal {proposal_id}")
         return True
 
     def reject_proposal(self, proposal_id: int) -> bool:
         with _sqlite_connection(self.db_path) as conn:
+            plugin_name = self._lookup_proposal_name(conn, proposal_id)
             conn.execute(
                 "UPDATE plugin_proposals SET status = 'rejected', reviewed_at = ? WHERE id = ?",
                 (datetime.now().isoformat(), proposal_id),
             )
             conn.commit()
-        self._record_event("rejected", None, f"Rejected proposal {proposal_id}")
+        self._record_event("rejected", plugin_name, f"Rejected proposal {proposal_id}")
         return True
 
     def mark_installed(self, proposal_id: int, plugin_name: str) -> bool:
@@ -635,10 +793,16 @@ class CognitiveArchitecture:
 
         return "\n".join(lines)
 
-    def _record_event(self, event_type: str, plugin_name: str | None, description: str):
+    def _record_event(
+        self,
+        event_type: str,
+        plugin_name: str = "architecture",
+        description: str = "",
+    ):
+        target_name = plugin_name or "architecture"
         with _sqlite_connection(self.db_path) as conn:
             conn.execute(
                 "INSERT INTO architecture_events (timestamp, event_type, plugin_name, description) VALUES (?, ?, ?, ?)",
-                (datetime.now().isoformat(), event_type, plugin_name, description),
+                (datetime.now().isoformat(), event_type, target_name, description),
             )
             conn.commit()

@@ -2287,6 +2287,7 @@ async def api_anchor_snapshot(limit: int = 5):
 
 _rcce_tx_lock = threading.Lock()
 _rcce_committed_tx: dict[str, dict] = {}
+_rcce_inflight_tx: dict[str, asyncio.Future] = {}
 
 
 def _snapshot_homeostasis_summary() -> str:
@@ -2316,6 +2317,7 @@ async def api_rcce_turn(request: Request):
     from drift.core.rcce_routing import (
         assemble_rcce_prompt,
         filter_and_rank_for_rcce,
+        generate_rcce_isolated,
         validate_condition,
     )
 
@@ -2338,120 +2340,154 @@ async def api_rcce_turn(request: Request):
         return JSONResponse({"error": str(exc)}, status_code=400)
 
     tx_id = str(payload.get("tx_id") or "").strip()
+    inflight_fut: asyncio.Future | None = None
     if tx_id:
+        wait_fut: asyncio.Future | None = None
         with _rcce_tx_lock:
             cached = _rcce_committed_tx.get(tx_id)
             if cached is not None:
                 return {**cached, "deduplicated": True}
+            wait_fut = _rcce_inflight_tx.get(tx_id)
+            if wait_fut is None:
+                inflight_fut = asyncio.get_running_loop().create_future()
+                inflight_fut.add_done_callback(
+                    lambda f: f.exception() if not f.cancelled() else None
+                )
+                _rcce_inflight_tx[tx_id] = inflight_fut
+        if wait_fut is not None:
+            cached = await asyncio.shield(wait_fut)
+            return {**cached, "deduplicated": True}
 
-    top_n = max(1, min(int(payload.get("top_n", 5)), 25))
-    persist = bool(payload.get("persist", condition != "C0_stateless"))
-    concept = str(payload.get("concept") or "rcce_eval")
-    importance = float(payload.get("importance", 0.85))
-    metadata = dict(payload.get("metadata") or {})
+    try:
+        top_n = max(1, min(int(payload.get("top_n", 5)), 25))
+        persist = bool(payload.get("persist", condition != "C0_stateless"))
+        concept = str(payload.get("concept") or "rcce_eval")
+        importance = float(payload.get("importance", 0.85))
+        metadata = dict(payload.get("metadata") or {})
 
-    started = time.perf_counter()
-    retrieved_records: list[dict] = []
-    filtered_stale_count = 0
-    homeostasis_summary: str | None = None
+        started = time.perf_counter()
+        retrieved_records: list[dict] = []
+        filtered_stale_count = 0
+        homeostasis_summary: str | None = None
 
-    if condition in {"C1_ablated", "T_full_rcce"}:
-        recall_limit = max(top_n * 5, 50) if condition == "T_full_rcce" else top_n
-        mem = _get_memory()
-        raw_entries = await asyncio.to_thread(
-            mem.unified_manager.recall_sync, prompt_text, limit=recall_limit
+        if condition in {"C1_ablated", "T_full_rcce"}:
+            recall_limit = max(top_n * 5, 50) if condition == "T_full_rcce" else top_n
+            mem = _get_memory()
+            raw_entries = await asyncio.to_thread(
+                mem.unified_manager.recall_sync, prompt_text, limit=recall_limit
+            )
+            normalized = [
+                {
+                    "id": getattr(e, "unified_id", f"mem_{i}"),
+                    "content": getattr(getattr(e, "event", None), "content", str(e)),
+                    "importance": getattr(e, "importance", 0.5),
+                    "metadata": getattr(e, "metadata", {}) or {},
+                    "order": i,
+                }
+                for i, e in enumerate(raw_entries or [])
+            ]
+            if condition == "T_full_rcce":
+                active_ranked, stale = filter_and_rank_for_rcce(normalized)
+                retrieved_records = active_ranked[:top_n]
+                filtered_stale_count = len(stale)
+                homeostasis_summary = _snapshot_homeostasis_summary()
+            else:
+                retrieved_records = normalized[:top_n]
+
+        assembled_prompt = assemble_rcce_prompt(
+            prompt_text,
+            condition,
+            retrieved_records=retrieved_records,
+            homeostasis_summary=homeostasis_summary,
         )
-        normalized = [
-            {
-                "id": getattr(e, "unified_id", f"mem_{i}"),
-                "content": getattr(getattr(e, "event", None), "content", str(e)),
-                "importance": getattr(e, "importance", 0.5),
-                "metadata": getattr(e, "metadata", {}) or {},
-                "order": i,
+
+        brain_worker = _get_brain()
+        output = await asyncio.to_thread(
+            generate_rcce_isolated,
+            brain_worker,
+            assembled_prompt,
+            condition,
+            raw_user_input=prompt_text,
+        )
+        if not isinstance(output, str):
+            output = str(output or "")
+
+        persisted_record_id: str | None = None
+        if persist and condition != "C0_stateless":
+            try:
+                from drift.core.unified_memory import Event
+
+                event_obj: object = Event(type="learned_knowledge", content=prompt_text)
+            except (ImportError, ModuleNotFoundError):
+                event_obj = SimpleNamespace(
+                    type="learned_knowledge", content=prompt_text
+                )
+
+            mem = _get_memory()
+            meta_to_store = {
+                "concept": concept,
+                "importance": importance,
+                "condition": condition,
+                "tx_id": tx_id or None,
+                **metadata,
             }
-            for i, e in enumerate(raw_entries or [])
-        ]
-        if condition == "T_full_rcce":
-            active_ranked, stale = filter_and_rank_for_rcce(normalized)
-            retrieved_records = active_ranked[:top_n]
-            filtered_stale_count = len(stale)
-            homeostasis_summary = _snapshot_homeostasis_summary()
-        else:
-            retrieved_records = normalized[:top_n]
+            persisted_record_id = await asyncio.to_thread(
+                mem.unified_manager.remember_sync,
+                event_obj,
+                meta_to_store,
+            )
 
-    assembled_prompt = assemble_rcce_prompt(
-        prompt_text,
-        condition,
-        retrieved_records=retrieved_records,
-        homeostasis_summary=homeostasis_summary,
-    )
+        elapsed_ms = round((time.perf_counter() - started) * 1000.0, 3)
+        eval_count = getattr(brain_worker, "last_eval_count", None)
+        last_meta = getattr(brain_worker, "last_response_metadata", None) or {}
+        prompt_eval_count = last_meta.get("prompt_eval_count")
 
-    brain_worker = _get_brain()
-    output = await asyncio.to_thread(
-        brain_worker.agent_turn,
-        assembled_prompt,
-        tools_enabled=False,
-        raw_user_input=prompt_text,
-    )
-    if not isinstance(output, str):
-        output = str(output or "")
-
-    persisted_record_id: str | None = None
-    if persist and condition != "C0_stateless":
-        try:
-            from drift.core.unified_memory import Event
-
-            event_obj: object = Event(type="learned_knowledge", content=prompt_text)
-        except (ImportError, ModuleNotFoundError):
-            event_obj = SimpleNamespace(type="learned_knowledge", content=prompt_text)
-
-        mem = _get_memory()
-        meta_to_store = {
-            "concept": concept,
-            "importance": importance,
+        result = {
+            "bot": "infj-bot",
             "condition": condition,
+            "mode": mode,
             "tx_id": tx_id or None,
-            **metadata,
+            "deduplicated": False,
+            "response": output.strip(),
+            "eval_count": eval_count
+            if isinstance(eval_count, int)
+            else last_meta.get("eval_count"),
+            "prompt_eval_count": prompt_eval_count
+            if isinstance(prompt_eval_count, int)
+            else None,
+            "retrieved_count": len(retrieved_records),
+            "retrieved_ids": [r["id"] for r in retrieved_records],
+            "filtered_stale_count": filtered_stale_count,
+            "homeostasis_applied": condition == "T_full_rcce",
+            "dmu_salience_applied": condition == "T_full_rcce",
+            "persisted": bool(persisted_record_id),
+            "record_id": persisted_record_id,
+            "latency_ms": elapsed_ms,
         }
-        persisted_record_id = await asyncio.to_thread(
-            mem.unified_manager.remember_sync,
-            event_obj,
-            meta_to_store,
-        )
 
-    elapsed_ms = round((time.perf_counter() - started) * 1000.0, 3)
-    eval_count = getattr(brain_worker, "last_eval_count", None)
-    last_meta = getattr(brain_worker, "last_response_metadata", None) or {}
-    prompt_eval_count = last_meta.get("prompt_eval_count")
+        if tx_id:
+            with _rcce_tx_lock:
+                _rcce_committed_tx[tx_id] = result
+                if (
+                    inflight_fut is not None
+                    and _rcce_inflight_tx.get(tx_id) is inflight_fut
+                ):
+                    _rcce_inflight_tx.pop(tx_id, None)
+            if inflight_fut is not None and not inflight_fut.done():
+                inflight_fut.set_result(result)
 
-    result = {
-        "bot": "infj-bot",
-        "condition": condition,
-        "mode": mode,
-        "tx_id": tx_id or None,
-        "deduplicated": False,
-        "response": output.strip(),
-        "eval_count": eval_count
-        if isinstance(eval_count, int)
-        else last_meta.get("eval_count"),
-        "prompt_eval_count": prompt_eval_count
-        if isinstance(prompt_eval_count, int)
-        else None,
-        "retrieved_count": len(retrieved_records),
-        "retrieved_ids": [r["id"] for r in retrieved_records],
-        "filtered_stale_count": filtered_stale_count,
-        "homeostasis_applied": condition == "T_full_rcce",
-        "dmu_salience_applied": condition == "T_full_rcce",
-        "persisted": bool(persisted_record_id),
-        "record_id": persisted_record_id,
-        "latency_ms": elapsed_ms,
-    }
-
-    if tx_id:
-        with _rcce_tx_lock:
-            _rcce_committed_tx[tx_id] = result
-
-    return result
+        return result
+    except BaseException as exc:
+        if inflight_fut is not None:
+            with _rcce_tx_lock:
+                if _rcce_inflight_tx.get(tx_id) is inflight_fut:
+                    _rcce_inflight_tx.pop(tx_id, None)
+            if not inflight_fut.done():
+                if isinstance(exc, asyncio.CancelledError):
+                    inflight_fut.cancel()
+                else:
+                    inflight_fut.set_exception(exc)
+        raise
 
 
 if __name__ == "__main__":

@@ -204,6 +204,7 @@ class Dreamer:
 
             ws = get_workspace()
             if dream:
+                self.last_dream = dream
                 ws.submit(
                     source="dreamer",
                     content=f"Dream: {dream[:200]}",
@@ -242,6 +243,11 @@ class Dreamer:
                 "Operation failed; applying fallback", exc_info=True
             )
 
+    def format_prompt_snippet(self) -> str:
+        """Return the latest dream synthesis snippet for prompt context."""
+        dream = getattr(self, "last_dream", "")
+        return f"[Dreamer] Recent dream: {dream[:180]}" if dream else ""
+
 
 def _register():
     from drift.core.cognitive_architecture import (
@@ -259,8 +265,9 @@ def _register():
                 instance_factory=Dreamer,
                 cycle_handler="cycle",
                 cycle_frequency=1,
+                cycle_condition="always",
                 cycle_priority=50,
-                prompt_formatter=None,
+                prompt_formatter="format_prompt_snippet",
                 prompt_priority=50,
                 prompt_section="cognitive",
             )

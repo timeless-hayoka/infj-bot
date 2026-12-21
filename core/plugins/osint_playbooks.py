@@ -886,6 +886,15 @@ class OSINTPlaybookPlugin:
         runs = self.osint.memory.list_playbook_runs()
         return {"ok": True, "playbook_runs": len(runs)}
 
+    def format_prompt_snippet(self) -> str:
+        """Summarize available OSINT playbooks and recorded run count."""
+        try:
+            runs = self.osint.memory.list_playbook_runs()
+            names = ", ".join(sorted(self.list_playbooks()))
+            return f"[OSINT Playbooks] available=({names}) recorded_runs={len(runs)}"
+        except (OSError, RuntimeError, AttributeError):
+            return ""
+
 
 def _register() -> None:
     """Restart-safe self-registration into DRIFT's CognitiveArchitecture."""
@@ -909,7 +918,11 @@ def _register() -> None:
             instance_factory=OSINTPlaybookPlugin,
             cycle_handler="cycle",
             cycle_frequency=5,
+            cycle_condition="always",
             cycle_priority=65,
+            prompt_formatter="format_prompt_snippet",
+            prompt_priority=66,
+            prompt_section="analysis",
             commands={
                 "osint_playbooks": "list_playbooks",
                 "osint_run_playbook": "run_playbook",

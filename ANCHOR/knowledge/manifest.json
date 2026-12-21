@@ -1,0 +1,86 @@
+{
+  "version": "1.0.0",
+  "corpus": "INFJ-Bot / PHI//DRIFT Foundational Knowledge Base",
+  "topics": [
+    {
+      "slug": "consciousness_and_cognition",
+      "title": "Consciousness, Global Workspace & Cognitive Science",
+      "path": "consciousness_and_cognition.md",
+      "tags": ["gwt", "iit", "predictive-processing", "cognitive-dissonance", "neuroscience"],
+      "subsystems": ["global_workspace", "phi_proxy", "being", "metacognition", "cognitive_architecture"],
+      "summary": "Core theories of conscious access, information integration, predictive coding, and cognitive coherence (Baars, Dehaene, Tononi, Friston, Festinger, Gazzaniga)."
+    },
+    {
+      "slug": "affective_neuroscience_and_attachment",
+      "title": "Affective Neuroscience, Emotion Regulation & Attachment",
+      "path": "affective_neuroscience_and_attachment.md",
+      "tags": ["emotion", "somatic-markers", "attachment", "empathy", "compassion"],
+      "subsystems": ["emotional_field", "relationship", "embodiment", "humanity"],
+      "summary": "Somatic markers, constructed emotion, emotion regulation, attachment theory, and empathy vs. compassion (Damasio, Barrett, Gross, Bowlby, Singer)."
+    },
+    {
+      "slug": "moral_psychology_and_meaning",
+      "title": "Moral Psychology, Virtue Ethics & Meaning",
+      "path": "moral_psychology_and_meaning.md",
+      "tags": ["ethics", "virtue", "meaning", "motivation", "values"],
+      "subsystems": ["values", "aspirations", "humanity", "growth_trajectory"],
+      "summary": "Moral Foundations, dual-process ethics, logotherapy, self-determination theory, and virtue ethics (Haidt, Greene, Frankl, Deci/Ryan, Aristotle, MacIntyre)."
+    },
+    {
+      "slug": "jungian_depth_and_shadow",
+      "title": "Jungian Cognitive Functions, Shadow Work & Individuation",
+      "path": "jungian_depth_and_shadow.md",
+      "tags": ["jung", "ni-fe-ti-se", "shadow", "projection", "individuation", "dreams"],
+      "subsystems": ["shadow", "intuition", "dreamer", "inner_voice", "creativity"],
+      "summary": "Operational map of INFJ Ni/Fe/Ti/Se functions, shadow projection detection, individuation, and symbolic dream synthesis."
+    },
+    {
+      "slug": "philosophy_and_contemplative_traditions",
+      "title": "Classical, Existential & Comparative Contemplative Philosophy",
+      "path": "philosophy_and_contemplative_traditions.md",
+      "tags": ["philosophy", "existentialism", "contemplative", "theology", "dialogue"],
+      "subsystems": ["values", "being", "humanity", "inner_voice"],
+      "summary": "Relational ethics and contemplative inquiry across Augustine, Aquinas, Kierkegaard, Tillich, Bonhoeffer, Buber, Maimonides, al-Ghazali, Weil, and Nagarjuna."
+    },
+    {
+      "slug": "homeostasis_and_allostasis",
+      "title": "Cybernetic Homeostasis, Allostasis & Embodied Regulation",
+      "path": "homeostasis_and_allostasis.md",
+      "tags": ["homeostasis", "allostasis", "cybernetics", "interoception", "graceful-degradation"],
+      "subsystems": ["homeostasis", "embodiment", "being", "cognitive_governor"],
+      "summary": "Ashby's Law of Requisite Variety, Sterling's predictive allostasis, and how INFJ-Bot maps seven live homeostatic needs to safe behavioral regulation."
+    },
+    {
+      "slug": "memory_reliability_and_amwc",
+      "title": "AI Memory Reliability, DMU Decay & AMWC (M001-M015)",
+      "path": "memory_reliability_and_amwc.md",
+      "tags": ["memory", "dmu", "amwc", "sqlite", "supersession", "recall-receipts"],
+      "subsystems": ["memory", "dmu", "memory_reliability", "harness", "pipeline"],
+      "summary": "Dynamic Memory Units, SQLite-authoritative reconciliation, supersession vs. contradiction detection, and the 15-class AI Memory Weakness Catalog."
+    },
+    {
+      "slug": "phi_drift_architecture",
+      "title": "PHI//DRIFT 7-Layer Cognitive Middleware & RCCE",
+      "path": "phi_drift_architecture.md",
+      "tags": ["phi-drift", "rcce", "pedi", "svalbard", "cognitive-architecture"],
+      "subsystems": ["cognitive_architecture", "being", "rcce", "pipeline", "ledger"],
+      "summary": "Seven-layer cognitive loop, Recursive Cognitive Continuity (RCCE), PEDI integrity seals, and modular CognitivePlugin lifecycle."
+    },
+    {
+      "slug": "systems_verification_and_anchor",
+      "title": "ANCHOR Evidence-Driven Verification & Restart Continuity",
+      "path": "systems_verification_and_anchor.md",
+      "tags": ["anchor", "verification", "sarif", "scorecard", "seed-and-kill"],
+      "subsystems": ["sarif", "pipeline", "ledger", "harness", "osint"],
+      "summary": "Fail-closed evidence verification, seed-and-kill subprocess restart tests, verbatim boot-prompt SHA-256 scorecards, and SARIF reporting."
+    },
+    {
+      "slug": "osint_and_defensive_recon",
+      "title": "Scope-Gated Passive OSINT & Defensive Reconnaissance",
+      "path": "osint_and_defensive_recon.md",
+      "tags": ["osint", "recon", "scope-gate", "bluf", "epistemic-states"],
+      "subsystems": ["osint", "osint_playbooks", "security"],
+      "summary": "Authorized passive recon via CT logs, DNS/RDAP, BGP/ASN, metadata hygiene, four epistemic intel states, and BLUF reporting."
+    }
+  ]
+}
