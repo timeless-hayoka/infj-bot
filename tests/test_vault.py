@@ -76,8 +76,11 @@ class TestSvalbardAndPEDI(unittest.TestCase):
             self.assertFalse(vault.verify_identity_integrity(full_chain=True))
 
     def test_production_default_secret_fails_closed(self) -> None:
+        default_placeholder = (
+            "default_dev_secret_do_not_use_in_prod"  # pragma: allowlist secret
+        )
         with (
-            self._patch_vault_paths(secret="default_dev_secret_do_not_use_in_prod"),
+            self._patch_vault_paths(secret=default_placeholder),
             patch.dict(os.environ, {"DRIFT_ENV": "production"}),
             self.assertRaises(RuntimeError),
         ):
