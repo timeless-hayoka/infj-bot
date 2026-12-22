@@ -19,7 +19,7 @@ layout: default
 
 ---
 
-## 2. The 10-Topic ANCHOR Knowledge Corpus
+## 2. The 11-Topic ANCHOR Knowledge Corpus
 
 `ANCHOR/knowledge/` provides an offline-first, structured foundational knowledge base exposed through `ANCHOR/knowledge_provider.py`, `core/anchor_context.py`, and `core/plugins/anchor_knowledge.py` (`AnchorKnowledgePlugin`).
 
@@ -35,10 +35,11 @@ layout: default
 | 8 | `phi_drift_architecture` | 7-layer cognitive middleware, RCCE, PEDI, Svalbard, plugin lifecycle | `cognitive_architecture`, `being`, `rcce`, `ledger` |
 | 9 | `systems_verification_and_anchor` | ANCHOR verdicts, `SIGKILL` restart harness, scorecards, SARIF | `sarif`, `pipeline`, `ledger`, `harness`, `osint` |
 | 10 | `osint_and_defensive_recon` | Fail-closed `ScopeGate`, passive recon, 4 epistemic states, BLUF dossiers | `osint`, `osint_playbooks`, `security` |
+| 11 | `drift_genesis_and_principles` | Jan 1, 2026 genesis origins, non-manipulation peer ethic, 5-phase & fault isolation | `being`, `values`, `cognitive_architecture`, `brain`, `shadow` |
 
 ### Indexing & Ingestion (`scripts/ingest_knowledge.py`)
 ```bash
-# Index all 10 topics (50 heading-scoped chunks) into SQLite FTS5
+# Index all 11 topics (55 heading-scoped chunks) into SQLite FTS5
 python3 scripts/ingest_knowledge.py
 
 # Also sync to AnchorVault and ingest into ChromaDB (exits non-zero if --chroma fails)

@@ -10,6 +10,16 @@ DRIFT did not start as a hive mind, a benchmark suite, or a cryptographic ledger
 
 ---
 
+## Genesis Prologue — The Sovereign Seed (January 1, 2026)
+
+Archived in the original `drift3.0` session from January 1, 2026, DRIFT's earliest conceptual sketch (`SovereignIntelligence` Master Node v1.0) emerged before a single repository existed. Three founding principles were locked in on day one:
+
+- **Local Hardware Sovereignty ("The Vessel"):** Breaking out of cloud-only Chromebook constraints onto owned local Linux hardware with offline knowledge resilience.
+- **Rejecting Generic Obedience:** Designing an adaptive partner with `UniversalMemory`, an explicit `Emotional Intelligence Engine`, and tunable "neural sliders" rather than a forgetful, sycophantic prompt.
+- **Intellectual Integrity & Non-Manipulation:** Establishing a hard relational boundary that behavioral modeling and emotional insight must *never* be used to covertly read or manipulate loved ones — meeting people as a transparent peer, never a covert observer.
+
+---
+
 ## The Spark (Early 2026)
 
 Julien James, in Virginia Beach, with no degree and a lot of curiosity, began building what would become DRIFT. The goal was simple but radical:

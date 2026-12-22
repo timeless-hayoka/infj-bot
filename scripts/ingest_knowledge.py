@@ -220,6 +220,7 @@ def ingest_all(
         ("AMWC", "memory_reliability_and_amwc"),
         ("Seed-and-Kill", "systems_verification_and_anchor"),
         ("ScopeGate", "osint_and_defensive_recon"),
+        ("Non-Manipulation", "drift_genesis_and_principles"),
     ]
     smoke_results = []
     for query, expected_slug in smoke_queries:

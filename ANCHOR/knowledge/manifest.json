@@ -81,6 +81,14 @@
       "tags": ["osint", "recon", "scope-gate", "bluf", "epistemic-states"],
       "subsystems": ["osint", "osint_playbooks", "security"],
       "summary": "Authorized passive recon via CT logs, DNS/RDAP, BGP/ASN, metadata hygiene, four epistemic intel states, and BLUF reporting."
+    },
+    {
+      "slug": "drift_genesis_and_principles",
+      "title": "DRIFT Genesis, Sovereign Design Principles & Relational Ethics",
+      "path": "drift_genesis_and_principles.md",
+      "tags": ["genesis", "sovereignty", "non-manipulation", "five-phase", "fault-isolation", "cyber-boundary"],
+      "subsystems": ["being", "values", "cognitive_architecture", "brain", "shadow", "emotional_field"],
+      "summary": "January 1, 2026 DRIFT genesis origins (SovereignIntelligence, local hardware sovereignty, non-manipulation peer ethic) plus 5-phase orchestration, fault isolation, and defensive-only operational invariants."
     }
   ]
 }

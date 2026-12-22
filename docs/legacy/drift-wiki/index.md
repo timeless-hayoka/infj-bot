@@ -57,7 +57,8 @@ It is organized across five interlocking layers:
   - Sensor-validity-threaded `PEDIEngine` (`AnchorResult`) + `GlobalWorkspace._lantern_4_veto()` sealing guard enforced on both the default fly-by-wire loop and the `--comonadic` CLI bridge.
 - **Dynamic Plugin Registry & Knowledge Corpus:**
   - `CognitiveArchitecture` with concrete non-`None` defaults and restart-safe factory restoration (`has_custom_factory()` / `bind_factory()`).
-  - 10-topic structured **ANCHOR Knowledge Corpus** (`50` FTS5 chunks indexed via `scripts/ingest_knowledge.py`, `5/5` recall smoke PASS, exposed via `AnchorKnowledgePlugin`).
+  - 11-topic structured **ANCHOR Knowledge Corpus** (including DRIFT's Jan 1, 2026 genesis & non-manipulation peer ethic; `55` FTS5 chunks indexed via `scripts/ingest_knowledge.py`, `6/6` recall smoke PASS, exposed via `AnchorKnowledgePlugin`).
+  - Root developer reference ([`AGENTS.md`](../../../AGENTS.md)) and deep-dive spec ([`docs/ARCHITECTURE.md`](../../ARCHITECTURE.md)).
   - Scope-gated passive OSINT & repeatable Playbooks suite (`core/plugins/osint.py`, `core/plugins/osint_playbooks.py`) with 4 epistemic intel states (`observed`, `conflicting`, `unknown`, `retired`) and sealed `SHA256SUMS` dossiers.
 - **Verification & Published Research:**
   - **Zenodo Vol. 1 (`10.5281/zenodo.20350249`):** Revised to source-verified **v1.1** (`docs/drift_cognitive_architecture_paper_v1.1.md`).
