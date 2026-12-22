@@ -2285,6 +2285,68 @@ async def api_anchor_snapshot(limit: int = 5):
     return _anchor_snapshot(limit=limit)
 
 
+@app.get("/api/lifecycle")
+async def api_lifecycle_status():
+    from drift.core.life_cycle import get_life_cycle
+    from drift.core.social_listener import SocialListener
+
+    lc = get_life_cycle()
+    snap = lc.snapshot()
+    snap["conversational_style"] = SocialListener().format_prompt_snippet()
+    return snap
+
+
+@app.post("/api/lifecycle/sleep")
+async def api_lifecycle_sleep(request: Request):
+    from drift.core.life_cycle import get_life_cycle
+
+    payload = await read_json(request) or {}
+    thoughts = payload.get("candidate_thoughts")
+    if thoughts is not None and not isinstance(thoughts, list):
+        return JSONResponse(
+            {"error": "candidate_thoughts must be a list of strings"}, status_code=400
+        )
+    lc = get_life_cycle()
+    return await asyncio.to_thread(
+        lc.run_sleep_cycle,
+        candidate_thoughts=[str(t) for t in thoughts] if thoughts else None,
+        shadow_depth=float(payload.get("shadow_depth", 0.0)),
+    )
+
+
+@app.post("/api/social-listen")
+async def api_social_listen(request: Request):
+    from drift.core.social_listener import SocialListener, parse_plain_transcript
+
+    payload = await read_json(request)
+    if payload is None:
+        return JSONResponse({"error": "invalid JSON body"}, status_code=400)
+    if payload.get("consent_acknowledged") is not True:
+        return JSONResponse(
+            {"error": "Explicit consent_acknowledged=true is required."},
+            status_code=403,
+        )
+
+    turns = payload.get("turns")
+    if turns is None and payload.get("transcript"):
+        turns = parse_plain_transcript(str(payload["transcript"]))
+    if not isinstance(turns, list) or not turns:
+        return JSONResponse(
+            {"error": "Provide non-empty `turns` list or `transcript` string."},
+            status_code=400,
+        )
+
+    listener = SocialListener()
+    result = await asyncio.to_thread(
+        listener.ingest_transcript_turns,
+        turns,
+        consent_acknowledged=True,
+        source_label=str(payload.get("source_label") or "api_transcript"),
+    )
+    result["style_snippet"] = listener.format_prompt_snippet()
+    return result
+
+
 _rcce_tx_lock = threading.Lock()
 _rcce_committed_tx: dict[str, dict] = {}
 _rcce_inflight_tx: dict[str, asyncio.Future] = {}

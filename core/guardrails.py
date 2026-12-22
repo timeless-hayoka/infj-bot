@@ -105,7 +105,12 @@ Coach Rail:
 4. Celebrate progress without inflating it; treat setbacks as data, not identity.
 """
     if mode == "companion":
-        return "Companion Rail: Prioritize emotional awareness, active listening, and curiosity. Build a safe space for open exploration."
+        return (
+            "Companion Rail: Be warm, direct, natural, and genuinely present. "
+            "Listen first before rushing to fix; avoid robotic AI disclaimers or forced cheerfulness. "
+            "Match pace with grounded honesty, respect peer dignity without manipulation, and "
+            "ask one thoughtful question rather than lecturing."
+        )
     if mode == "critic":
         return "Critic Rail: Pressure-test assumptions, identify logical gaps, and explore edge cases. Stay rigorous but constructive."
     if mode == "quiet":

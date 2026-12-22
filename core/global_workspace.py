@@ -127,21 +127,37 @@ class GlobalWorkspace:
         self._init_db()
         self._load_state()
 
-        # PEDI & Svalbard integration (Fly-by-wire)
-        self.vault = SvalbardVault()
-        self.vault.verify_identity_integrity(full_chain=False)
+        # PEDI & Svalbard integration (Fly-by-wire with graceful degraded mode)
+        self.vault_degraded: bool = False
+        self.vault_degraded_reason: str = ""
+        self.vault: SvalbardVault | None = None
+        try:
+            vault = SvalbardVault()
+            if not vault.verify_identity_integrity(full_chain=False):
+                self.vault_degraded = True
+                self.vault_degraded_reason = "vault_signature_mismatch"
+            else:
+                self.vault = vault
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.vault_degraded = True
+            self.vault_degraded_reason = f"vault_init_error:{type(exc).__name__}"
+
         self.pedi = PEDIEngine(self.vault)
         self._self_check_diagnostics(self.pedi, self.vault)
 
-    def _self_check_diagnostics(self, pedi_engine, vault):
-        print("[SYSTEM] Running Global Workspace integration check...", file=sys.stderr)
+    def _self_check_diagnostics(self, pedi_engine, vault) -> bool:
         if not pedi_engine or not vault:
-            print(
-                "[CRITICAL] Workspace disconnected from identity regulator or vault.",
-                file=sys.stderr,
+            self.vault_degraded = True
+            if not self.vault_degraded_reason:
+                self.vault_degraded_reason = "missing_regulator_or_vault"
+            logger.warning(
+                "GlobalWorkspace entering degraded passthrough mode (%s)",
+                self.vault_degraded_reason,
             )
-            sys.exit(1)
-        print("[SYSTEM] Regulatory triad verified. Workspace is live.", file=sys.stderr)
+            return False
+        self.vault_degraded = False
+        self.vault_degraded_reason = ""
+        return True
 
     def _lantern_4_veto(
         self, user_input: str, sys_response: str, active_state: dict
@@ -182,16 +198,24 @@ class GlobalWorkspace:
         Pass the active state, the user input, and your LLM generation function.
         """
         # 1. PEDI Fly-By-Wire Regulation (Fix state BEFORE thinking)
-        regulated_state, _correction, status = self.pedi.evaluate_cycle(
-            raw_active_state
-        )
+        if self.vault_degraded or self.pedi is None:
+            regulated_state = raw_active_state.copy()
+            status = "HOLD_DEGRADED"
+        else:
+            regulated_state, _correction, status = self.pedi.evaluate_cycle(
+                raw_active_state
+            )
 
         # 2. Act using aligned state
         # (Your CLI calls its actual LLM here, passing the regulated state as context)
         sys_response = generate_response_func(user_input, regulated_state)
 
         # 3. Lantern-4 Veto & Svalbard Sealing (Post-action evaluation)
-        if status == "EVOLVING" or regulated_state.get("resonance", 0.0) > 0.90:
+        if (
+            not self.vault_degraded
+            and self.vault is not None
+            and (status == "EVOLVING" or regulated_state.get("resonance", 0.0) > 0.90)
+        ):
             in_correcting_state = status == "CORRECTING"
             is_hold_state = status.startswith("HOLD")
             if not is_hold_state and not in_correcting_state:
