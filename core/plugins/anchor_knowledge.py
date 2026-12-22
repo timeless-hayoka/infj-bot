@@ -88,8 +88,7 @@ def _register() -> None:
     arch = CognitiveArchitecture()
     existing = arch.get_plugin("anchor_knowledge")
     if existing is not None:
-        if not existing.is_instance_ready():
-            existing.instance_factory = AnchorKnowledgePlugin
+        existing.bind_factory(AnchorKnowledgePlugin)
         return
 
     arch.register(

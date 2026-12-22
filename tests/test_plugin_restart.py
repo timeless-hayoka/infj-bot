@@ -27,6 +27,7 @@ plugin = arch.get_plugin({name!r})
 
 assert plugin is not None, "Registration missing"
 assert callable(plugin.instance_factory), "Factory missing"
+assert plugin.has_custom_factory(), f"Expected custom factory, got {plugin.instance_factory!r}"
 """
 
     for phase in ("initial registration", "restart"):

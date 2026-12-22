@@ -252,8 +252,7 @@ def _register():
     arch = CognitiveArchitecture()
     existing = arch.get_plugin("emotional_field")
     if existing is not None:
-        if existing.instance_factory is None:
-            existing.instance_factory = EmotionalField
+        existing.bind_factory(EmotionalField)
         return
     else:
         arch.register(

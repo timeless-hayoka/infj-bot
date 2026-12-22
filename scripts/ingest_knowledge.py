@@ -97,6 +97,7 @@ def index_into_sqlite_fts(
         )
         conn.execute("DELETE FROM knowledge_chunks")
         conn.execute("DELETE FROM knowledge_fts")
+        conn.execute("DELETE FROM knowledge_topics")
 
         now = datetime.now(UTC).isoformat()
         for entry in topics_payload:
@@ -287,7 +288,8 @@ def main(argv: list[str] | None = None) -> int:
             f"Chroma Status  : {summary['chroma_status']} ({summary['chroma_chunks']} chunks)"
         )
         print(f"Recall Smoke   : {'PASS' if summary['smoke_passed'] else 'FAIL'}")
-    return 0 if summary["smoke_passed"] else 1
+    chroma_ok = (not args.chroma) or (summary["chroma_status"] == "verified")
+    return 0 if (summary["smoke_passed"] and chroma_ok) else 1
 
 
 if __name__ == "__main__":

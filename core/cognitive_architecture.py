@@ -187,6 +187,22 @@ class CognitivePlugin:
     is_user_created: bool = False
     created_at: str = field(default_factory=lambda: datetime.now().isoformat())
 
+    def has_custom_factory(self) -> bool:
+        """Return True when a non-default plugin instance factory is bound."""
+        return (
+            callable(self.instance_factory)
+            and self.instance_factory is not default_instance_factory
+        )
+
+    def bind_factory(self, factory: Callable[[], Any]) -> bool:
+        """Bind a real instance factory when only the default placeholder is set."""
+        if self.has_custom_factory():
+            return False
+        self.instance_factory = factory
+        if isinstance(self.instance, DefaultPluginRuntime):
+            self.instance = uninitialized_runtime_factory()
+        return True
+
     def is_instance_ready(self) -> bool:
         """Return True when `instance` holds an active runtime object."""
         return self.instance is not None and not isinstance(
@@ -478,7 +494,10 @@ class CognitiveArchitecture:
         if plugin.name in self._plugins:
             # Update existing — preserve wired instance and enabled state
             existing = self._plugins[plugin.name]
-            if existing.is_instance_ready():
+            if existing.is_instance_ready() and not (
+                isinstance(existing.instance, DefaultPluginRuntime)
+                and plugin.has_custom_factory()
+            ):
                 plugin.instance = existing.instance
             plugin.enabled = existing.enabled
 

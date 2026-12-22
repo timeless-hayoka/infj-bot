@@ -297,9 +297,16 @@ def _run_eval_phase(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
             memory = DriftMemory(
                 persist_directory=str(root / "memory"), use_semantic=False
             )
-            raw_entries = memory.unified_manager.recall_sync(
-                prompt_text, limit=recall_limit
+            recall_fn = (
+                getattr(
+                    memory.unified_manager,
+                    "recall_raw_sync",
+                    memory.unified_manager.recall_sync,
+                )
+                if condition == "C1_ablated"
+                else memory.unified_manager.recall_sync
             )
+            raw_entries = recall_fn(prompt_text, limit=recall_limit)
             normalized = [
                 {
                     "id": getattr(e, "unified_id", f"mem_{i}"),

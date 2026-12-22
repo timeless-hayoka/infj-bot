@@ -906,8 +906,7 @@ def _register() -> None:
     arch = CognitiveArchitecture()
     existing = arch.get_plugin("osint_playbooks")
     if existing is not None:
-        if existing.instance_factory is None:
-            existing.instance_factory = OSINTPlaybookPlugin
+        existing.bind_factory(OSINTPlaybookPlugin)
         return
 
     arch.register(

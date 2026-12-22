@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 import sqlite3
 from dataclasses import dataclass
@@ -57,9 +58,15 @@ def _cosine(a: dict[str, float], b: dict[str, float]) -> float:
 def assert_isolated_dir(work_dir: Path) -> Path:
     """Guardrail: prevent the harness from ever touching production memory stores."""
     resolved = work_dir.resolve()
-    home_drift = (Path.home() / ".drift_os").resolve()
-    repo_data = (Path(__file__).resolve().parents[1] / "data").resolve()
-    for forbidden in (home_drift, repo_data):
+    forbidden_roots = [
+        (Path.home() / ".drift_os").resolve(),
+        (Path(__file__).resolve().parents[1] / "data").resolve(),
+    ]
+    for env_var in ("DRIFT_OS_ROOT", "ANCHOR_DATA_ROOT", "ANCHOR_VAULT_ROOT"):
+        raw = os.getenv(env_var, "").strip()
+        if raw:
+            forbidden_roots.append(Path(raw).expanduser().resolve())
+    for forbidden in forbidden_roots:
         if resolved == forbidden or forbidden in resolved.parents:
             raise ValueError(
                 f"Refusing to operate on production memory path: {resolved}"

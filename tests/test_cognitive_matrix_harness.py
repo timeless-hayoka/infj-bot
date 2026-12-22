@@ -28,12 +28,30 @@ class TestCognitiveMatrixHarness(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_production_store_guardrail_blocks_prod_paths(self) -> None:
+        import os
+        from unittest.mock import patch
+
         prod_repo_data = REPO_ROOT / "data"
         with self.assertRaises(ValueError):
             assert_isolated_dir(prod_repo_data)
         prod_drift_os = Path.home() / ".drift_os"
         with self.assertRaises(ValueError):
             assert_isolated_dir(prod_drift_os)
+
+        custom_root = self.tmp_dir / "custom_prod_root"
+        custom_root.mkdir()
+        with patch.dict(os.environ, {"DRIFT_OS_ROOT": str(custom_root)}):
+            with self.assertRaises(ValueError):
+                assert_isolated_dir(custom_root)
+            with self.assertRaises(ValueError):
+                assert_isolated_dir(custom_root / "nested")
+            with self.assertRaises(ValueError):
+                run_matrix(
+                    fixture_path=self.fixture_path,
+                    arms=["drift"],
+                    out_dir=self.tmp_dir / "safe_out",
+                    scorecard_path=custom_root / "scorecard.db",
+                )
 
     def test_sqlite_is_authoritative_and_rebuilds_corrupted_vector_mirror(self) -> None:
         store = SQLiteAuthoritativeStore(self.tmp_dir / "recon_store")
@@ -145,6 +163,22 @@ class TestCognitiveMatrixHarness(unittest.TestCase):
             )
             if cell in ("memory.seed_and_kill_restart", "memory.two_lifetime_replay"):
                 self.assertTrue(Path(diff_path).exists())
+
+    def test_repeated_out_dir_runs_remain_isolated(self) -> None:
+        shared_out = self.tmp_dir / "shared_out"
+        first = run_matrix(
+            fixture_path=self.fixture_path,
+            arms=["drift"],
+            out_dir=shared_out,
+        )
+        second = run_matrix(
+            fixture_path=self.fixture_path,
+            arms=["drift"],
+            out_dir=shared_out,
+        )
+        self.assertNotEqual(first["run_id"], second["run_id"])
+        self.assertEqual(first["counts"]["drift"]["verified"], 8)
+        self.assertEqual(second["counts"]["drift"]["verified"], 8)
 
 
 if __name__ == "__main__":

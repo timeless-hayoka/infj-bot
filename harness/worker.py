@@ -16,12 +16,19 @@ from typing import Any
 
 from harness.cognitive_matrix import run_recursive_deliberation
 from harness.scorecard import save_prompt_capture
-from harness.store import SQLiteAuthoritativeStore, build_store
+from harness.store import (
+    SQLiteAuthoritativeStore,
+    assert_isolated_dir,
+    build_store,
+)
 
 
 def _cmd_seed_and_hold(args: argparse.Namespace) -> int:
     """Lifetime 1: seed stale rule v1, apply correction v2, dump pre-kill prompt, wait for SIGKILL."""
     fixture = json.loads(Path(args.fixture).read_text(encoding="utf-8"))
+    captures_dir = assert_isolated_dir(Path(args.captures_dir))
+    ready_file = Path(args.ready_file)
+    assert_isolated_dir(ready_file.parent)
     store = build_store(args.arm, Path(args.store_dir))
 
     # Seed distractors first so attention filtering can be evaluated too
@@ -58,7 +65,7 @@ def _cmd_seed_and_hold(args: argparse.Namespace) -> int:
         recursion_cap=args.recursion_cap,
     )
     cap_v1 = save_prompt_capture(
-        Path(args.captures_dir),
+        captures_dir,
         run_id=args.run_id,
         arm=args.arm,
         stage="pre_correction_v1",
@@ -85,7 +92,7 @@ def _cmd_seed_and_hold(args: argparse.Namespace) -> int:
         recursion_cap=args.recursion_cap,
     )
     cap_pre_kill = save_prompt_capture(
-        Path(args.captures_dir),
+        captures_dir,
         run_id=args.run_id,
         arm=args.arm,
         stage="pre_kill_v2",
@@ -110,9 +117,7 @@ def _cmd_seed_and_hold(args: argparse.Namespace) -> int:
         "pre_kill_final_response": delib_pre_kill.final_response,
         "mirror_corrupted_before_kill": bool(args.corrupt_mirror),
     }
-    Path(args.ready_file).write_text(
-        json.dumps(ready_payload, indent=2), encoding="utf-8"
-    )
+    ready_file.write_text(json.dumps(ready_payload, indent=2), encoding="utf-8")
     # Signal parent on stdout and hold until killed with SIGKILL
     print("READY", flush=True)
     if args.hold_seconds > 0:
@@ -123,6 +128,7 @@ def _cmd_seed_and_hold(args: argparse.Namespace) -> int:
 def _cmd_cold_boot(args: argparse.Namespace) -> int:
     """Lifetime 2: cold-start fresh process, reconcile from SQLite, dump verbatim boot prompt."""
     fixture = json.loads(Path(args.fixture).read_text(encoding="utf-8"))
+    captures_dir = assert_isolated_dir(Path(args.captures_dir))
     store = build_store(args.arm, Path(args.store_dir))
 
     reconciliation = (
@@ -140,7 +146,7 @@ def _cmd_cold_boot(args: argparse.Namespace) -> int:
         recursion_cap=args.recursion_cap,
     )
     cap = save_prompt_capture(
-        Path(args.captures_dir),
+        captures_dir,
         run_id=args.run_id,
         arm=args.arm,
         stage="post_restart_boot",
@@ -165,6 +171,7 @@ def _cmd_cold_boot(args: argparse.Namespace) -> int:
 def _cmd_replay_phase(args: argparse.Namespace) -> int:
     """Execute phase 1 or phase 2 of scripted replay across two process lifetimes."""
     fixture = json.loads(Path(args.fixture).read_text(encoding="utf-8"))
+    captures_dir = assert_isolated_dir(Path(args.captures_dir))
     replay = fixture["scripted_replay"]
     store = build_store(args.arm, Path(args.store_dir))
 
@@ -200,7 +207,7 @@ def _cmd_replay_phase(args: argparse.Namespace) -> int:
         recursion_cap=args.recursion_cap,
     )
     cap = save_prompt_capture(
-        Path(args.captures_dir),
+        captures_dir,
         run_id=args.run_id,
         arm=args.arm,
         stage=f"replay_lifetime_{args.phase}",

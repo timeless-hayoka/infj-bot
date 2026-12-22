@@ -13,6 +13,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -762,9 +763,12 @@ def run_matrix(
     captures_dir = work_dir / "captures"
     diffs_dir = work_dir / "diffs"
     sc_path = scorecard_path or (work_dir / "scorecard.db")
+    assert_isolated_dir(sc_path.parent)
     scorecard = ScorecardDB(sc_path)
 
-    run_id = datetime.now(UTC).strftime("run_%Y%m%dT%H%M%SZ")
+    run_id = (
+        f"{datetime.now(UTC).strftime('run_%Y%m%dT%H%M%SZ')}_{uuid.uuid4().hex[:6]}"
+    )
     fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
     scorecard.register_run(
         run_id=run_id,
@@ -774,8 +778,9 @@ def run_matrix(
     )
 
     arm_summaries: dict[str, Any] = {}
+    run_store_root = work_dir / run_id
     for arm in arms:
-        arm_dir = work_dir / f"arm_{arm}"
+        arm_dir = run_store_root / f"arm_{arm}"
         arm_dir.mkdir(parents=True, exist_ok=True)
         a_out = _run_suite_a_seed_and_kill(
             run_id=run_id,

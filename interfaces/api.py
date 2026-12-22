@@ -2342,21 +2342,39 @@ async def api_rcce_turn(request: Request):
     tx_id = str(payload.get("tx_id") or "").strip()
     inflight_fut: asyncio.Future | None = None
     if tx_id:
-        wait_fut: asyncio.Future | None = None
-        with _rcce_tx_lock:
-            cached = _rcce_committed_tx.get(tx_id)
-            if cached is not None:
-                return {**cached, "deduplicated": True}
-            wait_fut = _rcce_inflight_tx.get(tx_id)
-            if wait_fut is None:
-                inflight_fut = asyncio.get_running_loop().create_future()
-                inflight_fut.add_done_callback(
-                    lambda f: f.exception() if not f.cancelled() else None
-                )
-                _rcce_inflight_tx[tx_id] = inflight_fut
-        if wait_fut is not None:
-            cached = await asyncio.shield(wait_fut)
-            return {**cached, "deduplicated": True}
+        for _ in range(3):
+            wait_fut: asyncio.Future | None = None
+            with _rcce_tx_lock:
+                cached = _rcce_committed_tx.get(tx_id)
+                if cached is not None:
+                    return {**cached, "deduplicated": True}
+                wait_fut = _rcce_inflight_tx.get(tx_id)
+                if wait_fut is None:
+                    inflight_fut = asyncio.get_running_loop().create_future()
+                    inflight_fut.add_done_callback(
+                        lambda f: f.exception() if not f.cancelled() else None
+                    )
+                    _rcce_inflight_tx[tx_id] = inflight_fut
+                    break
+            if wait_fut is not None:
+                try:
+                    cached = await asyncio.shield(wait_fut)
+                    return {**cached, "deduplicated": True}
+                except asyncio.CancelledError:
+                    if not wait_fut.cancelled():
+                        raise
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug(
+                        "RCCE tx_id=%s uncommitted leader failed (%s); follower retrying",
+                        tx_id,
+                        type(exc).__name__,
+                    )
+                    continue
+        else:
+            return JSONResponse(
+                {"error": f"concurrent leader retries exhausted for tx_id={tx_id}"},
+                status_code=503,
+            )
 
     try:
         top_n = max(1, min(int(payload.get("top_n", 5)), 25))
@@ -2373,8 +2391,17 @@ async def api_rcce_turn(request: Request):
         if condition in {"C1_ablated", "T_full_rcce"}:
             recall_limit = max(top_n * 5, 50) if condition == "T_full_rcce" else top_n
             mem = _get_memory()
+            recall_fn = (
+                getattr(
+                    mem.unified_manager,
+                    "recall_raw_sync",
+                    mem.unified_manager.recall_sync,
+                )
+                if condition == "C1_ablated"
+                else mem.unified_manager.recall_sync
+            )
             raw_entries = await asyncio.to_thread(
-                mem.unified_manager.recall_sync, prompt_text, limit=recall_limit
+                recall_fn, prompt_text, limit=recall_limit
             )
             normalized = [
                 {

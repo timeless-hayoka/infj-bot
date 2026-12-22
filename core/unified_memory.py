@@ -265,6 +265,35 @@ class MemoryManager:
         entries.sort(key=lambda x: x.score, reverse=True)
         return entries[:limit]
 
+    def recall_raw_sync(self, query: str, limit: int = 20) -> list[MemoryEntry]:
+        """Raw top-N similarity recall without DMU decay, salience, or affective weighting."""
+        results = self._collection.query(query_texts=[query], n_results=limit * 2)
+        if not results["ids"] or not results["ids"][0]:
+            return []
+
+        chroma_ids = results["ids"][0]
+        distances = results["distances"][0]
+        row_map = self._episodic_rows(chroma_ids)
+        entries: list[MemoryEntry] = []
+
+        for c_id, dist in zip(chroma_ids, distances):
+            if c_id not in row_map:
+                continue
+            row = row_map[c_id]
+            ts = datetime.datetime.fromisoformat(row["timestamp"])
+            meta = json.loads(row["metadata"])
+            sim_score = max(0.0, 1.0 - (dist * dist) / 2.0)
+            event = Event(type=row["event_type"], content=row["content"], timestamp=ts)
+            entries.append(
+                MemoryEntry(
+                    unified_id=c_id, event=event, metadata=meta, score=sim_score
+                )
+            )
+            if len(entries) >= limit:
+                break
+
+        return entries
+
     def _episodic_rows(self, ids: list[str]) -> dict[str, dict]:
         if not ids:
             return {}
