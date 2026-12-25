@@ -469,11 +469,23 @@ async def consciousness_loop():
 
         # Scheduler is already checked during sleep chunking above
 
-        # Proactive insight based on goals/state
+        # Proactive insight based on goals/state (skip background LLM calls by default
+        # so local Ollama stays free for user turns; opt in with DRIFT_BACKGROUND_LLM=true)
         try:
             trigger_prompt = proactive_state.should_trigger(goals_db=goals_db)
             if trigger_prompt:
-                thought = await asyncio.to_thread(brain.think, trigger_prompt)
+                import os
+
+                if os.getenv("DRIFT_BACKGROUND_LLM", "false").lower() in (
+                    "1",
+                    "true",
+                    "yes",
+                ):
+                    thought = await asyncio.to_thread(brain.think, trigger_prompt)
+                else:
+                    thought = trigger_prompt.removeprefix(
+                        "Share this brief reflective question with user: "
+                    )
                 print(f"\n\n[DRIFT]: (Proactive Insight) {thought}")
                 print("\n[USER]> ", end="", flush=True)
         except Exception:

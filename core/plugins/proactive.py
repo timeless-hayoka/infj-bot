@@ -60,7 +60,7 @@ class ProactiveState:
             )
 
         # Trigger 4: Random philosophical prompt (low probability, only if nothing else fires)
-        if random.random() < 0.08:
+        if random.random() < 0.05:
             prompts = [
                 "What is one thing you are quietly proud of but rarely mention?",
                 "If your current project could speak, what would it ask for?",
@@ -75,11 +75,11 @@ class ProactiveState:
     def next_wait_seconds(self) -> int:
         """Dynamic wait based on recent activity.
 
-        STRONG CONTINUOUS MODE: background cycles fire every 15–30 seconds
-        so the bot maintains an ongoing inner life even when idle.
+        Moderated continuous mode: background cycles fire every 45–90 seconds
+        so the bot maintains an ongoing inner life without flooding the terminal.
         """
         if self.last_stress_level > 0.7:
-            return random.randint(15, 25)  # faster when stressed
+            return random.randint(30, 60)  # faster when stressed
         if self.last_dissonance_score > 0.5:
-            return random.randint(20, 30)  # faster when dissonant
-        return random.randint(15, 30)  # 15-30 s default — continuous thought
+            return random.randint(40, 75)  # faster when dissonant
+        return random.randint(45, 90)  # 45-90 s default
