@@ -43,7 +43,18 @@ def gatekeeper_cli() -> Path:
 
 
 def load_forge_validator():
-    _ensure_import_path()
-    from forge_v5_gatekeeper import ForgeValidator
+    src = _afp_src()
+    if src is None:
+        return None
+    canonical = src / "forge_v5_gatekeeper.py"
+    if not canonical.is_file():
+        return None
+    import importlib.util
 
-    return ForgeValidator
+    _ensure_import_path()
+    spec = importlib.util.spec_from_file_location("_afp_forge_v5_gatekeeper", canonical)
+    if spec is None or spec.loader is None:
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return getattr(mod, "ForgeValidator", None)

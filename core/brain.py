@@ -1215,8 +1215,11 @@ class DriftBrain(_BrainGenerationMixin):
                 from drift.core.forge_gate import load_forge_validator
 
                 ForgeValidator = load_forge_validator()
-                validator = ForgeValidator(target_dir="/tmp")
-                forge_results = validator.validate_code_blocks(primary_text)
+                if ForgeValidator is not None:
+                    validator = ForgeValidator(target_dir="/tmp")
+                    forge_results = validator.validate_code_blocks(primary_text)
+                else:
+                    forge_results = {}
                 if forge_results.get("failed", 0) > 0:
                     self.logger.warning(
                         "Forge V5 Validation Failed: %d blocks failed syntax checks.",
