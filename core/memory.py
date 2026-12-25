@@ -324,6 +324,18 @@ class DriftMemory:
         entries = self.unified_manager.get_recent_sync(record_type, limit=limit)
         return [(e.event.content, e.metadata) for e in entries]
 
+    def _conflict_banner(self, ids: list[str]) -> str:
+        conflicts = self.unified_manager.detect_revision_conflicts(ids)
+        if not conflicts:
+            return ""
+        details = ", ".join(
+            f"source_id={sid} (rev={rev})" for sid, rev in sorted(conflicts.items())
+        )
+        return (
+            f"[conflicting_block] Conflicting records detected for {details}. "
+            "Do not pick a side; abstain or return UNKNOWN.\n---\n"
+        )
+
     def retrieve_context(self, query, n_results=5, include_metadata=False, rerank=True):
         """Retrieve memory with hybrid reranking (semantic + importance + recency)."""
         # MemoryManager recall already handles Ebbinghaus recency & hybrid scoring.
@@ -339,7 +351,8 @@ class DriftMemory:
             )
 
         if not include_metadata:
-            return "\n---\n".join([e.event.content for e in entries])
+            banner = self._conflict_banner([e.unified_id for e in entries])
+            return banner + "\n---\n".join([e.event.content for e in entries])
         return [(e.event.content, e.metadata) for e in entries]
 
     def retrieve_context_ranked(self, query, n_results=5):
@@ -386,7 +399,10 @@ class DriftMemory:
             from drift.core.causal_wiring import retrieved_memory_keys_var
 
             retrieved_memory_keys_var.set(selected)
-            return "\n---\n".join(f"Memory: {contents[key]}" for key in selected)
+            banner = self._conflict_banner(selected)
+            return banner + "\n---\n".join(
+                f"Memory: {contents[key]}" for key in selected
+            )
         except Exception as exc:  # noqa: BLE001 - preserve the standard retrieval fallback
             logger.warning(
                 "Ranked memory retrieval failed (%s); using standard recall",

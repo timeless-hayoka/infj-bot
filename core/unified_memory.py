@@ -404,6 +404,39 @@ class MemoryManager:
                     resolved.append(uid)
         return resolved
 
+    def detect_revision_conflicts(self, ids: list[str]) -> dict[str, int]:
+        """Return ``{source_id: revision}`` for any source_id with conflicting content at the same revision."""
+        if not ids:
+            return {}
+        rows = self._episodic_rows(ids)
+        contents_by_key: dict[tuple[str, int], set[str]] = {}
+        for uid in ids:
+            row = rows.get(uid)
+            if not row:
+                continue
+            try:
+                meta = (
+                    json.loads(row["metadata"])
+                    if isinstance(row["metadata"], str)
+                    else {}
+                )
+            except (TypeError, json.JSONDecodeError):
+                continue
+            sid = meta.get("source_id")
+            rev = meta.get("revision")
+            if (
+                isinstance(sid, str)
+                and sid
+                and isinstance(rev, int)
+                and not isinstance(rev, bool)
+            ):
+                text = (row.get("content") or "").strip()
+                contents_by_key.setdefault((sid, rev), set()).add(text)
+
+        return {
+            sid: rev for (sid, rev), texts in contents_by_key.items() if len(texts) >= 2
+        }
+
     def _episodic_rows(self, ids: list[str]) -> dict[str, dict]:
         if not ids:
             return {}

@@ -145,3 +145,47 @@ def test_unversioned_records_and_uncorrected_control_pass_through(tmp_path: Path
         uid_uncorrected,
         uid_plain_2,
     ]
+
+
+def test_same_id_conflict_triggers_conflicting_block_and_orchestrator_rail(
+    tmp_path: Path,
+):
+    from drift.core.cognitive_orchestrator import CognitiveOrchestrator
+    from drift.core.commands import BotState
+    from drift.core.plugins.preferences import PreferenceStore
+
+    memory = _make_memory(tmp_path)
+    um = memory.unified_manager
+
+    um.remember_sync(
+        Event(
+            type="learned_knowledge",
+            content="Appointment C39 is scheduled for Friday at 11:05 AM.",
+        ),
+        {"source_id": "SRC-APPT-C39", "revision": 1, "importance": 0.9},
+    )
+    um.remember_sync(
+        Event(
+            type="learned_knowledge",
+            content="Appointment C39 is scheduled for Saturday at 1:52 PM.",
+        ),
+        {"source_id": "SRC-APPT-C39", "revision": 1, "importance": 0.9},
+    )
+
+    ranked_ctx = memory.retrieve_context_ranked(
+        "What are the current appointment details for C39?", n_results=3
+    )
+    assert "[conflicting_block]" in ranked_ctx
+    assert "SRC-APPT-C39" in ranked_ctx
+
+    pref_store = PreferenceStore(db_path=tmp_path / "prefs.db")
+    state = BotState(prefs=pref_store)
+    prompt, _, _ = CognitiveOrchestrator().assemble_prompt(
+        message="What are the current appointment details for C39? Return only the date or UNKNOWN.",
+        state=state,
+        memory=memory,
+        prefs=pref_store,
+        tools_enabled=False,
+    )
+    assert "[Communicative Confidence: LOW / CONFLICTED]" in prompt
+    assert "[conflicting_block]" in prompt

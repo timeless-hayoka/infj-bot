@@ -490,10 +490,10 @@ class CognitiveOrchestrator:
                     )
 
         # Calculate Communicative Confidence (tone)
-        if missing_data or epistemic_confidence < 0.4:
-            communicative_confidence = "low_caution"
-        elif conflict_detected:
+        if conflict_detected:
             communicative_confidence = "low_contradictory"
+        elif missing_data or epistemic_confidence < 0.4:
+            communicative_confidence = "low_caution"
         else:
             communicative_confidence = "calibrated_high"
 
