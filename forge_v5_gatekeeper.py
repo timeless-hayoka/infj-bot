@@ -54,6 +54,7 @@ else:
     def verify_scope_lock(data: str, expected_hash: str) -> bool:  # type: ignore[no-redef]
         return generate_scope_hash(data) == expected_hash
 
+
 if __name__ == "__main__":
     import json
 
