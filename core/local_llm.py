@@ -177,6 +177,28 @@ class OllamaBridge(BaseLocalBridge):
 
         return options
 
+    @staticmethod
+    def _resolve_format(kwargs: dict[str, Any]) -> Any:
+        fmt = kwargs.get("format")
+        if fmt is None:
+            env_fmt = os.getenv("DRIFT_LOCAL_FORMAT", "").strip()
+            if env_fmt:
+                fmt = env_fmt
+        return fmt or None
+
+    @staticmethod
+    def _resolve_think(kwargs: dict[str, Any]) -> bool | str | None:
+        think = kwargs.get("think")
+        if think is None:
+            env_think = os.getenv("DRIFT_LOCAL_THINK", "").strip().lower()
+            if env_think in ("false", "0", "no"):
+                return False
+            if env_think in ("true", "1", "yes"):
+                return True
+            if env_think:
+                return env_think
+        return think
+
     def chat(
         self,
         messages: list[dict[str, str]],
@@ -192,12 +214,19 @@ class OllamaBridge(BaseLocalBridge):
         m = model or self.model
         try:
             assert self._client is not None
-            resp = self._client.chat(
-                model=m,
-                messages=messages,
-                stream=False,
-                options=self._build_options(temperature=temperature, **kwargs),
-            )
+            fmt = self._resolve_format(kwargs)
+            think = self._resolve_think(kwargs)
+            call_kwargs: dict[str, Any] = {
+                "model": m,
+                "messages": messages,
+                "stream": False,
+                "options": self._build_options(temperature=temperature, **kwargs),
+            }
+            if fmt is not None:
+                call_kwargs["format"] = fmt
+            if think is not None:
+                call_kwargs["think"] = think
+            resp = self._client.chat(**call_kwargs)
             return resp["message"]["content"]
         except LocalLLMError:
             raise
@@ -255,13 +284,20 @@ class OllamaBridge(BaseLocalBridge):
         try:
             assert self._client is not None
             options = self._build_options(temperature=temperature, **kwargs)
-            resp = self._client.generate(
-                model=m,
-                prompt=prompt,
-                system=system or "",
-                stream=False,
-                options=options,
-            )
+            fmt = self._resolve_format(kwargs)
+            think = self._resolve_think(kwargs)
+            call_kwargs: dict[str, Any] = {
+                "model": m,
+                "prompt": prompt,
+                "system": system or "",
+                "stream": False,
+                "options": options,
+            }
+            if fmt is not None:
+                call_kwargs["format"] = fmt
+            if think is not None:
+                call_kwargs["think"] = think
+            resp = self._client.generate(**call_kwargs)
             return resp["response"]
         except LocalLLMError:
             raise
