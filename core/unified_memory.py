@@ -263,7 +263,124 @@ class MemoryManager:
             )
 
         entries.sort(key=lambda x: x.score, reverse=True)
-        return entries[:limit]
+        resolved_ids = self.resolve_active_revisions([e.unified_id for e in entries])
+        if resolved_ids == [e.unified_id for e in entries]:
+            return entries[:limit]
+
+        entry_by_id = {e.unified_id: e for e in entries}
+        missing_ids = [uid for uid in resolved_ids if uid not in entry_by_id]
+        extra_rows = self._episodic_rows(missing_ids) if missing_ids else {}
+        source_max_score: dict[str, float] = {}
+        for e in entries:
+            sid = e.metadata.get("source_id")
+            if isinstance(sid, str) and sid:
+                source_max_score[sid] = max(source_max_score.get(sid, 0.0), e.score)
+
+        resolved_entries: list[MemoryEntry] = []
+        for uid in resolved_ids:
+            if uid in entry_by_id:
+                resolved_entries.append(entry_by_id[uid])
+            elif uid in extra_rows:
+                row = extra_rows[uid]
+                meta = json.loads(row["metadata"])
+                ts = datetime.datetime.fromisoformat(row["timestamp"])
+                sid = meta.get("source_id")
+                inherited_score = source_max_score.get(sid, 0.0) if isinstance(sid, str) else 0.0
+                resolved_entries.append(
+                    MemoryEntry(
+                        unified_id=uid,
+                        event=Event(type=row["event_type"], content=row["content"], timestamp=ts),
+                        metadata=meta,
+                        score=inherited_score,
+                    )
+                )
+        return resolved_entries[:limit]
+
+    def resolve_active_revisions(self, ids: list[str]) -> list[str]:
+        """Suppress superseded revisions for any semantically retrieved source_id.
+
+        For retrieved records carrying both ``source_id`` (str) and integer
+        ``revision`` metadata, query SQLite for the highest committed revision
+        for that ``source_id``, suppress older revisions, and promote the active
+        revision(s) at the source's highest rank. Multiple records tied at the
+        same maximum revision are all preserved so conflicts remain visible.
+        Records without ``source_id``/``revision`` metadata pass through unchanged.
+        """
+        if not ids:
+            return []
+        rows = self._episodic_rows(ids)
+        source_ids: set[str] = set()
+        parsed_meta: dict[str, dict] = {}
+        for uid in ids:
+            row = rows.get(uid)
+            if not row:
+                continue
+            try:
+                meta = json.loads(row["metadata"]) if isinstance(row["metadata"], str) else {}
+            except (TypeError, json.JSONDecodeError):
+                meta = {}
+            parsed_meta[uid] = meta
+            sid = meta.get("source_id")
+            rev = meta.get("revision")
+            if isinstance(sid, str) and sid and isinstance(rev, int) and not isinstance(rev, bool):
+                source_ids.add(sid)
+
+        if not source_ids:
+            return list(ids)
+
+        placeholders = ",".join("?" * len(source_ids))
+        with sqlite3.connect(self.db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            all_source_rows = conn.execute(
+                f"SELECT unified_id, metadata FROM episodic "
+                f"WHERE json_extract(metadata, '$.source_id') IN ({placeholders}) "
+                f"ORDER BY rowid ASC",
+                sorted(source_ids),
+            ).fetchall()
+
+        active_by_source: dict[str, list[str]] = {}
+        max_rev_by_source: dict[str, int] = {}
+        for srow in all_source_rows:
+            try:
+                smeta = json.loads(srow["metadata"]) if isinstance(srow["metadata"], str) else {}
+            except (TypeError, json.JSONDecodeError):
+                continue
+            sid = smeta.get("source_id")
+            rev = smeta.get("revision")
+            if not (isinstance(sid, str) and sid in source_ids and isinstance(rev, int) and not isinstance(rev, bool)):
+                continue
+            cur_max = max_rev_by_source.get(sid)
+            if cur_max is None or rev > cur_max:
+                max_rev_by_source[sid] = rev
+                active_by_source[sid] = [srow["unified_id"]]
+            elif rev == cur_max:
+                active_by_source[sid].append(srow["unified_id"])
+
+        resolved: list[str] = []
+        seen_uids: set[str] = set()
+        emitted_sources: set[str] = set()
+        for uid in ids:
+            meta = parsed_meta.get(uid, {})
+            sid = meta.get("source_id")
+            rev = meta.get("revision")
+            if (
+                isinstance(sid, str)
+                and sid in active_by_source
+                and isinstance(rev, int)
+                and not isinstance(rev, bool)
+            ):
+                if sid in emitted_sources:
+                    continue
+                emitted_sources.add(sid)
+                for active_uid in active_by_source[sid]:
+                    if active_uid not in seen_uids:
+                        seen_uids.add(active_uid)
+                        resolved.append(active_uid)
+            else:
+                if uid not in seen_uids:
+                    seen_uids.add(uid)
+                    resolved.append(uid)
+        return resolved
 
     def _episodic_rows(self, ids: list[str]) -> dict[str, dict]:
         if not ids:
