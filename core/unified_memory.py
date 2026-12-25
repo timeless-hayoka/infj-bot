@@ -285,11 +285,15 @@ class MemoryManager:
                 meta = json.loads(row["metadata"])
                 ts = datetime.datetime.fromisoformat(row["timestamp"])
                 sid = meta.get("source_id")
-                inherited_score = source_max_score.get(sid, 0.0) if isinstance(sid, str) else 0.0
+                inherited_score = (
+                    source_max_score.get(sid, 0.0) if isinstance(sid, str) else 0.0
+                )
                 resolved_entries.append(
                     MemoryEntry(
                         unified_id=uid,
-                        event=Event(type=row["event_type"], content=row["content"], timestamp=ts),
+                        event=Event(
+                            type=row["event_type"], content=row["content"], timestamp=ts
+                        ),
                         metadata=meta,
                         score=inherited_score,
                     )
@@ -316,13 +320,22 @@ class MemoryManager:
             if not row:
                 continue
             try:
-                meta = json.loads(row["metadata"]) if isinstance(row["metadata"], str) else {}
+                meta = (
+                    json.loads(row["metadata"])
+                    if isinstance(row["metadata"], str)
+                    else {}
+                )
             except (TypeError, json.JSONDecodeError):
                 meta = {}
             parsed_meta[uid] = meta
             sid = meta.get("source_id")
             rev = meta.get("revision")
-            if isinstance(sid, str) and sid and isinstance(rev, int) and not isinstance(rev, bool):
+            if (
+                isinstance(sid, str)
+                and sid
+                and isinstance(rev, int)
+                and not isinstance(rev, bool)
+            ):
                 source_ids.add(sid)
 
         if not source_ids:
@@ -342,12 +355,21 @@ class MemoryManager:
         max_rev_by_source: dict[str, int] = {}
         for srow in all_source_rows:
             try:
-                smeta = json.loads(srow["metadata"]) if isinstance(srow["metadata"], str) else {}
+                smeta = (
+                    json.loads(srow["metadata"])
+                    if isinstance(srow["metadata"], str)
+                    else {}
+                )
             except (TypeError, json.JSONDecodeError):
                 continue
             sid = smeta.get("source_id")
             rev = smeta.get("revision")
-            if not (isinstance(sid, str) and sid in source_ids and isinstance(rev, int) and not isinstance(rev, bool)):
+            if not (
+                isinstance(sid, str)
+                and sid in source_ids
+                and isinstance(rev, int)
+                and not isinstance(rev, bool)
+            ):
                 continue
             cur_max = max_rev_by_source.get(sid)
             if cur_max is None or rev > cur_max:
