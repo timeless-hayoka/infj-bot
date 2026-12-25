@@ -476,7 +476,11 @@ async def consciousness_loop():
             if trigger_prompt:
                 import os
 
-                if os.getenv("DRIFT_BACKGROUND_LLM", "false").lower() in ("1", "true", "yes"):
+                if os.getenv("DRIFT_BACKGROUND_LLM", "false").lower() in (
+                    "1",
+                    "true",
+                    "yes",
+                ):
                     thought = await asyncio.to_thread(brain.think, trigger_prompt)
                 else:
                     thought = trigger_prompt.removeprefix(
