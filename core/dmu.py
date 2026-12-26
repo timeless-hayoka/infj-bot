@@ -165,6 +165,7 @@ def apply_diversity_floor(
     n_max = max(1, int(top_k * max_fraction))
     counts: dict[str, int] = {}
     filtered = []
+    skipped = []
 
     for mem in scored:
         cat = mem.category
@@ -172,9 +173,15 @@ def apply_diversity_floor(
             filtered.append(mem)
             counts[cat] = counts.get(cat, 0) + 1
         else:
+            skipped.append(mem)
             logger.debug(f"[DMU] '{cat}' capped at {n_max} — diversity floor active")
         if len(filtered) >= top_k:
             break
+
+    # If fewer distinct categories exist than needed to fill top_k, backfill
+    # remaining slots by DMU score so single-category/scoped pools aren't starved.
+    if len(filtered) < top_k and skipped:
+        filtered.extend(skipped[: top_k - len(filtered)])
 
     return filtered
 
