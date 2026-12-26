@@ -286,3 +286,59 @@ def test_http_api_chat_forwards_perspective_fields_and_validates_mode(monkeypatc
     }
 
 
+def test_prune_sync_never_resurrects_high_emotion_superseded_revision(tmp_path: Path) -> None:
+    from datetime import timedelta
+
+    mem = _make_memory(tmp_path)
+    t0 = datetime(2026, 10, 1, 9, 0)
+    mem.unified_manager.remember_sync(
+        Event(type="learned_knowledge", content="Orders API endpoint is /v1/orders.", timestamp=t0),
+        {
+            "record_id": "REV1",
+            "source_id": "api:orders",
+            "revision": 1,
+            "importance": 0.6,
+            "emotion_intensity": 0.95,
+        },
+    )
+    mem.unified_manager.remember_sync(
+        Event(type="learned_knowledge", content="Orders API endpoint is /v2/orders.", timestamp=t0 + timedelta(days=1)),
+        {
+            "record_id": "REV2",
+            "source_id": "api:orders",
+            "revision": 2,
+            "importance": 0.5,
+            "emotion_intensity": 0.20,
+        },
+    )
+
+    stats = mem.unified_manager.prune_sync(
+        now=t0 + timedelta(days=60), threshold=0.20, max_memories=1, force=True
+    )
+    assert stats.sqlite_deleted == 1
+    recalled = mem.unified_manager.recall_sync("What is the Orders API endpoint?", limit=5)
+    assert len(recalled) == 1
+    assert recalled[0].metadata["record_id"] == "REV2"
+    assert "/v2/orders" in recalled[0].event.content
+
+
+def test_dmu_diversity_floor_backfills_single_category_pool() -> None:
+    from drift.core.dmu import ScoredMemory, apply_diversity_floor
+
+    scored = [
+        ScoredMemory(
+            memory={"id": f"m{i}"},
+            base_similarity=0.9 - i * 0.1,
+            dmu_score=0.9 - i * 0.1,
+            decay_component=1.0,
+            reinforcement=0.5,
+            salience=0.5,
+            category="patient_belief",
+        )
+        for i in range(4)
+    ]
+    selected = apply_diversity_floor(scored, max_fraction=0.40, top_k=3)
+    assert [m.memory["id"] for m in selected] == ["m0", "m1", "m2"]
+
+
+

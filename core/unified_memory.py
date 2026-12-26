@@ -783,15 +783,35 @@ class MemoryManager:
             if len(rows) <= max_memories and not force:
                 return PruneStats(0, 0)
 
-            to_delete = []
-            scored = []  # (unified_id, dmu, protected)
-
+            # Pre-compute revision lineage per source_id so pruning never
+            # deletes an active correction while keeping a superseded revision.
+            parsed_rows: list[tuple[sqlite3.Row, dict[str, Any]]] = []
+            revs_by_source: dict[str, set[int]] = {}
+            max_rev_by_source: dict[str, int] = {}
             for row in rows:
+                try:
+                    meta = json.loads(row["metadata"]) if isinstance(row["metadata"], str) else {}
+                except (TypeError, json.JSONDecodeError):
+                    meta = {}
+                parsed_rows.append((row, meta))
+                sid = meta.get("source_id")
+                rev = meta.get("revision")
+                if isinstance(sid, str) and sid and isinstance(rev, int) and not isinstance(rev, bool):
+                    revs_by_source.setdefault(sid, set()).add(rev)
+                    cur_max = max_rev_by_source.get(sid)
+                    if cur_max is None or rev > cur_max:
+                        max_rev_by_source[sid] = rev
+
+            has_superseded_lineage = {sid for sid, revs in revs_by_source.items() if len(revs) > 1}
+
+            to_delete = []
+            scored = []  # (unified_id, dmu, protected, is_superseded)
+
+            for row, meta in parsed_rows:
                 ts = datetime.datetime.fromisoformat(row["timestamp"])
                 t_hours = max(0, (now - ts).total_seconds() / 3600.0)
                 salience = row["salience"]
                 repetitions = row["repetitions"]
-                meta = json.loads(row["metadata"])
 
                 e_score = float(
                     meta.get("emotion_intensity", meta.get("emotional", 0.5))
@@ -814,27 +834,36 @@ class MemoryManager:
                     moral=moral,
                 )
 
-                # Safety overrides
+                sid = meta.get("source_id")
+                rev = meta.get("revision")
+                has_rev = isinstance(sid, str) and sid in max_rev_by_source and isinstance(rev, int) and not isinstance(rev, bool)
+                is_superseded = bool(has_rev and rev < max_rev_by_source[sid])
+                is_active_correction = bool(has_rev and sid in has_superseded_lineage and rev == max_rev_by_source[sid])
+
+                # Safety overrides: protect recent, high-emotion, and active
+                # corrected revisions — but NEVER protect a superseded revision
+                # over its active replacement.
                 is_too_recent = t_hours < 1.0
                 is_high_emotion = e_score > 0.85
-                protected = is_too_recent or is_high_emotion
+                protected = (is_too_recent or is_high_emotion or is_active_correction) and not is_superseded
 
                 if not protected and dmu < threshold:
                     to_delete.append(row["unified_id"])
 
-                scored.append((row["unified_id"], dmu, protected))
+                scored.append((row["unified_id"], dmu, protected, is_superseded))
 
-            # Hard cap: if still over limit, remove lowest-scoring non-protected
+            # Hard cap: if still over limit, remove superseded revisions first,
+            # then lowest-scoring non-protected entries.
             remaining_after_threshold = len(rows) - len(to_delete)
             if remaining_after_threshold > max_memories:
                 deletable = [
-                    (uid, dmu)
-                    for uid, dmu, protected in scored
+                    (uid, dmu, is_sup)
+                    for uid, dmu, protected, is_sup in scored
                     if uid not in to_delete and not protected
                 ]
-                deletable.sort(key=lambda x: x[1])  # lowest DMU first
+                deletable.sort(key=lambda x: (0 if x[2] else 1, x[1]))
                 needed = remaining_after_threshold - max_memories
-                for uid, _ in deletable[:needed]:
+                for uid, _, _ in deletable[:needed]:
                     to_delete.append(uid)
 
             if not to_delete:
