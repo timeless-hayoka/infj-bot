@@ -178,26 +178,37 @@ class OllamaBridge(BaseLocalBridge):
         return options
 
     @staticmethod
-    def _resolve_format(kwargs: dict[str, Any]) -> Any:
-        fmt = kwargs.get("format")
-        if fmt is None:
-            env_fmt = os.getenv("DRIFT_LOCAL_FORMAT", "").strip()
-            if env_fmt:
-                fmt = env_fmt
-        return fmt or None
-
-    @staticmethod
-    def _resolve_think(kwargs: dict[str, Any]) -> bool | str | None:
+    def _resolve_extra_kwargs(**kwargs: Any) -> dict[str, Any]:
+        extra: dict[str, Any] = {}
         think = kwargs.get("think")
         if think is None:
-            env_think = os.getenv("DRIFT_LOCAL_THINK", "").strip().lower()
-            if env_think in ("false", "0", "no"):
-                return False
-            if env_think in ("true", "1", "yes"):
-                return True
-            if env_think:
-                return env_think
-        return think
+            env_think = os.getenv("DRIFT_LOCAL_THINK")
+            if env_think is not None and env_think.strip() != "":
+                low = env_think.strip().lower()
+                if low in ("0", "false", "no", "off"):
+                    think = False
+                elif low in ("1", "true", "yes", "on"):
+                    think = True
+                else:
+                    think = env_think.strip()
+        if think is not None:
+            extra["think"] = think
+
+        fmt = kwargs.get("format")
+        if fmt is None:
+            env_fmt = os.getenv("DRIFT_LOCAL_FORMAT")
+            if env_fmt is not None and env_fmt.strip() != "":
+                raw_fmt = env_fmt.strip()
+                if raw_fmt.startswith("{"):
+                    import json
+
+                    fmt = json.loads(raw_fmt)
+                else:
+                    fmt = raw_fmt
+        if fmt is not None:
+            extra["format"] = fmt
+
+        return extra
 
     def chat(
         self,
@@ -214,19 +225,13 @@ class OllamaBridge(BaseLocalBridge):
         m = model or self.model
         try:
             assert self._client is not None
-            fmt = self._resolve_format(kwargs)
-            think = self._resolve_think(kwargs)
-            call_kwargs: dict[str, Any] = {
-                "model": m,
-                "messages": messages,
-                "stream": False,
-                "options": self._build_options(temperature=temperature, **kwargs),
-            }
-            if fmt is not None:
-                call_kwargs["format"] = fmt
-            if think is not None:
-                call_kwargs["think"] = think
-            resp = self._client.chat(**call_kwargs)
+            resp = self._client.chat(
+                model=m,
+                messages=messages,
+                stream=False,
+                options=self._build_options(temperature=temperature, **kwargs),
+                **self._resolve_extra_kwargs(**kwargs),
+            )
             return resp["message"]["content"]
         except LocalLLMError:
             raise
@@ -255,6 +260,7 @@ class OllamaBridge(BaseLocalBridge):
                 messages=messages,
                 stream=True,
                 options=self._build_options(temperature=temperature, **kwargs),
+                **self._resolve_extra_kwargs(**kwargs),
             )
             for chunk in stream:
                 text = chunk["message"]["content"]
@@ -284,20 +290,14 @@ class OllamaBridge(BaseLocalBridge):
         try:
             assert self._client is not None
             options = self._build_options(temperature=temperature, **kwargs)
-            fmt = self._resolve_format(kwargs)
-            think = self._resolve_think(kwargs)
-            call_kwargs: dict[str, Any] = {
-                "model": m,
-                "prompt": prompt,
-                "system": system or "",
-                "stream": False,
-                "options": options,
-            }
-            if fmt is not None:
-                call_kwargs["format"] = fmt
-            if think is not None:
-                call_kwargs["think"] = think
-            resp = self._client.generate(**call_kwargs)
+            resp = self._client.generate(
+                model=m,
+                prompt=prompt,
+                system=system or "",
+                stream=False,
+                options=options,
+                **self._resolve_extra_kwargs(**kwargs),
+            )
             return resp["response"]
         except LocalLLMError:
             raise
@@ -327,6 +327,7 @@ class OllamaBridge(BaseLocalBridge):
                 system=system or "",
                 stream=True,
                 options=options,
+                **self._resolve_extra_kwargs(**kwargs),
             )
             for chunk in stream:
                 text = chunk.get("response", "")
