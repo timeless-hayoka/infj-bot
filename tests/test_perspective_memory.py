@@ -142,3 +142,86 @@ def test_subject_filter_prevents_cross_patient_leakage(tmp_path: Path) -> None:
     assert "Room 112" in ctx
     assert "Room 305" not in ctx
     assert "Room 519" not in ctx
+
+
+def test_live_callers_forward_perspective_filters(tmp_path: Path, monkeypatch) -> None:
+    from drift.core import mcp_server
+    from drift.core.commands import BotState
+    from drift.core.plugins.preferences import PreferenceStore
+    from drift.core.prompt_builder import build_chat_prompt
+
+    mem = _make_memory(tmp_path)
+    mem.unified_manager.remember_sync(
+        Event(type="patient_belief", content="Sam originally believed follow-up was Monday."),
+        {
+            "record_id": "LIVE-1",
+            "subject": "PAT-SAM",
+            "source_id": "PAT-SAM:followup:belief",
+            "revision": 1,
+            "visibility_scope": "patient_visible",
+            "importance": 0.9,
+        },
+    )
+    mem.unified_manager.remember_sync(
+        Event(type="patient_belief", content="Sam now believes follow-up is Thursday."),
+        {
+            "record_id": "LIVE-2",
+            "subject": "PAT-SAM",
+            "source_id": "PAT-SAM:followup:belief",
+            "revision": 2,
+            "visibility_scope": "patient_visible",
+            "importance": 0.9,
+        },
+    )
+    mem.unified_manager.remember_sync(
+        Event(type="objective_chart", content="Secret chart note: billing code ZETA-9."),
+        {
+            "record_id": "LIVE-CHART",
+            "subject": "PAT-SAM",
+            "source_id": "PAT-SAM:billing:chart",
+            "revision": 1,
+            "visibility_scope": "chart_only",
+            "importance": 0.9,
+        },
+    )
+
+    # 1. DriftMemory.search()
+    hits = mem.search(
+        "Sam follow-up billing",
+        n_results=5,
+        visibility_scope="patient_visible",
+        subject="PAT-SAM",
+        revision_mode="historical",
+    )
+    assert len(hits) == 1
+    assert "Monday" in hits[0][0]
+    assert "ZETA-9" not in hits[0][0]
+
+    # 2. build_chat_prompt()
+    prefs = PreferenceStore(db_path=tmp_path / "prefs.db")
+    state = BotState(prefs=prefs)
+    prompt, _, _ = build_chat_prompt(
+        "What is Sam's follow-up?",
+        state=state,
+        memory=mem,
+        prefs=prefs,
+        tools_enabled=False,
+        visibility_scope="patient_visible",
+        subject="PAT-SAM",
+        revision_mode="active",
+    )
+    assert "Thursday" in prompt
+    assert "ZETA-9" not in prompt
+
+    # 3. MCP memory_search()
+    monkeypatch.setattr(mcp_server, "get_memory", lambda: mem)
+    out = mcp_server.memory_search(
+        "Sam follow-up billing",
+        n_results=5,
+        visibility_scope="patient_visible",
+        subject="PAT-SAM",
+        revision_mode="historical",
+    )
+    assert "Monday" in out
+    assert "ZETA-9" not in out
+

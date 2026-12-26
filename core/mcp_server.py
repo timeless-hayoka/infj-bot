@@ -639,9 +639,26 @@ def dissonance_map(text: str) -> str:
 
 
 @mcp.tool()
-def memory_search(query: str, n_results: int = 5) -> str:
+def memory_search(
+    query: str,
+    n_results: int = 5,
+    visibility_scope: str | None = None,
+    subject: str | None = None,
+    revision_mode: str = "active",
+) -> str:
     """Search the bot's long-term memory for relevant past interactions and concepts."""
-    results = get_memory().search(query, n_results=n_results)
+    mem = get_memory()
+    search_kwargs: dict = {}
+    if visibility_scope is not None:
+        search_kwargs["visibility_scope"] = visibility_scope
+    if subject is not None:
+        search_kwargs["subject"] = subject
+    if revision_mode != "active":
+        search_kwargs["revision_mode"] = revision_mode
+    try:
+        results = mem.search(query, n_results=n_results, **search_kwargs)
+    except TypeError:
+        results = mem.search(query, n_results=n_results)
     if not results:
         return "No matching memories found."
     lines = []

@@ -473,8 +473,23 @@ class DriftMemory:
         # Deprecated: _rerank logic is now handled internally by MemoryManager.recall
         return [], []
 
-    def search(self, query, n_results=5):
-        return self.retrieve_context(query, n_results=n_results, include_metadata=True)
+    def search(
+        self,
+        query,
+        n_results=5,
+        *,
+        visibility_scope: str | None = None,
+        subject: str | None = None,
+        revision_mode: str = "active",
+    ):
+        return self.retrieve_context(
+            query,
+            n_results=n_results,
+            include_metadata=True,
+            visibility_scope=visibility_scope,
+            subject=subject,
+            revision_mode=revision_mode,
+        )
 
     def recent_interactions(self, limit=10):
         entries = self.unified_manager.get_recent_sync("interaction", limit=limit)

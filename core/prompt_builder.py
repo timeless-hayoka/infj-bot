@@ -26,6 +26,10 @@ def build_chat_prompt(
     _temporal=None,
     _predictor=None,
     debug_dump=False,
+    *,
+    visibility_scope: str | None = None,
+    subject: str | None = None,
+    revision_mode: str = "active",
 ):
     """Build the full chat prompt. Delegates to CognitiveOrchestrator."""
     prompt, emotion, dissonance = _orchestrator.assemble_prompt(
@@ -37,6 +41,9 @@ def build_chat_prompt(
         tools_enabled=tools_enabled,
         prefs=prefs,
         debug_dump=debug_dump,
+        visibility_scope=visibility_scope,
+        subject=subject,
+        revision_mode=revision_mode,
     )
     # DRIFT V2 — math grounding hook
     # Detects math in user_input, computes verified results, prepends
