@@ -341,4 +341,41 @@ def test_dmu_diversity_floor_backfills_single_category_pool() -> None:
     assert [m.memory["id"] for m in selected] == ["m0", "m1", "m2"]
 
 
+def test_historical_revision_mode_returns_single_revision_when_unsuperseded(tmp_path: Path) -> None:
+    mem = _make_memory(tmp_path)
+    mem.unified_manager.remember_sync(
+        Event(type="patient_event", content="Rowan was originally told Monday and believed Monday."),
+        {
+            "record_id": "ROWAN-EV1",
+            "event_id": 1,
+            "subject": "Rowan",
+            "source_id": "Rowan:schedule:event",
+            "revision": 1,
+            "visibility_scope": "patient_visible",
+            "importance": 0.9,
+        },
+    )
+    mem.unified_manager.remember_sync(
+        Event(type="objective_chart", content="Chart updated to Thursday."),
+        {
+            "record_id": "ROWAN-EV2",
+            "event_id": 2,
+            "subject": "Rowan",
+            "source_id": "Rowan:schedule:chart",
+            "revision": 2,
+            "visibility_scope": "chart_only",
+            "importance": 0.9,
+        },
+    )
+    recalled = mem.unified_manager.recall_sync(
+        "What day were you originally told?",
+        limit=3,
+        visibility_scope="patient_visible",
+        subject="Rowan",
+        revision_mode="historical",
+    )
+    assert [e.metadata["record_id"] for e in recalled] == ["ROWAN-EV1"]
+
+
+
 
