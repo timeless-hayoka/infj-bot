@@ -406,6 +406,10 @@ class CognitiveOrchestrator:
         tools_enabled=True,
         prefs=None,
         debug_dump=False,
+        *,
+        visibility_scope: str | None = None,
+        subject: str | None = None,
+        revision_mode: str = "active",
     ) -> tuple[str, dict, dict]:
         """Assemble the full prompt with budget tracking and conflict resolution."""
         # ── Shadow Intent Enforcement ──
@@ -453,10 +457,28 @@ class CognitiveOrchestrator:
         memory_k = 3 if FAST_MODE else 10
 
         # DMU-ranked memory retrieval: re-ranks by time-decay + emotional weight
+        scope_kwargs = {}
+        if visibility_scope is not None:
+            scope_kwargs["visibility_scope"] = visibility_scope
+        if subject is not None:
+            scope_kwargs["subject"] = subject
+        if revision_mode != "active":
+            scope_kwargs["revision_mode"] = revision_mode
+
         if hasattr(memory, "retrieve_context_ranked"):
-            context = memory.retrieve_context_ranked(message, n_results=memory_k)
+            try:
+                context = memory.retrieve_context_ranked(
+                    message, n_results=memory_k, **scope_kwargs
+                )
+            except TypeError:
+                context = memory.retrieve_context_ranked(message, n_results=memory_k)
         else:
-            context = memory.retrieve_context(message, n_results=memory_k)
+            try:
+                context = memory.retrieve_context(
+                    message, n_results=memory_k, **scope_kwargs
+                )
+            except TypeError:
+                context = memory.retrieve_context(message, n_results=memory_k)
 
         if FAST_MODE:
             context = context[:1500]

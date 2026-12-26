@@ -193,10 +193,62 @@ class MemoryManager:
         dmu = math.exp(-t_days / tau) * reinforcement * contextual * extra
         return max(dmu, 0.0)
 
+    @staticmethod
+    def _build_chroma_where(
+        visibility_scope: str | None = None,
+        subject: str | None = None,
+    ) -> dict[str, Any] | None:
+        clauses: list[dict[str, Any]] = []
+        if visibility_scope is not None:
+            clauses.append({"visibility_scope": visibility_scope})
+        if subject is not None:
+            clauses.append({"subject": subject})
+        if not clauses:
+            return None
+        if len(clauses) == 1:
+            return clauses[0]
+        return {"$and": clauses}
+
+    @staticmethod
+    def _matches_scope(
+        meta: dict[str, Any],
+        visibility_scope: str | None = None,
+        subject: str | None = None,
+    ) -> bool:
+        if visibility_scope is not None and meta.get("visibility_scope") != visibility_scope:
+            return False
+        if subject is not None and meta.get("subject") != subject:
+            return False
+        return True
+
     def recall_sync(
-        self, query: str, limit: int = 20, decay_weight: float = 1.0
+        self,
+        query: str,
+        limit: int = 20,
+        decay_weight: float = 1.0,
+        *,
+        visibility_scope: str | None = None,
+        subject: str | None = None,
+        revision_mode: str = "active",
     ) -> list[MemoryEntry]:
-        results = self._collection.query(query_texts=[query], n_results=limit * 2)
+        where = self._build_chroma_where(
+            visibility_scope=visibility_scope, subject=subject
+        )
+        query_kwargs: dict[str, Any] = {"query_texts": [query], "n_results": limit * 2}
+        if where is not None:
+            query_kwargs["where"] = where
+        try:
+            results = self._collection.query(**query_kwargs)
+        except Exception:
+            if where is None:
+                raise
+            # Chroma may reject n_results > matching count on some versions
+            matched = self._collection.get(where=where, include=[])
+            matched_n = len(matched.get("ids") or [])
+            if matched_n == 0:
+                return []
+            query_kwargs["n_results"] = min(limit * 2, matched_n)
+            results = self._collection.query(**query_kwargs)
         if not results["ids"] or not results["ids"][0]:
             return []
 
@@ -215,6 +267,10 @@ class MemoryManager:
             salience = row["salience"]
             repetitions = row["repetitions"]
             meta = json.loads(row["metadata"])
+            if not self._matches_scope(
+                meta, visibility_scope=visibility_scope, subject=subject
+            ):
+                continue
 
             t_hours = max(0, (now - ts).total_seconds() / 3600.0)
             sim_score = max(0.0, 1.0 - (dist * dist) / 2.0)
@@ -263,7 +319,18 @@ class MemoryManager:
             )
 
         entries.sort(key=lambda x: x.score, reverse=True)
-        resolved_ids = self.resolve_active_revisions([e.unified_id for e in entries])
+        if revision_mode == "historical":
+            resolved_ids = self.resolve_historical_revisions(
+                [e.unified_id for e in entries],
+                visibility_scope=visibility_scope,
+                subject=subject,
+            )
+        else:
+            resolved_ids = self.resolve_active_revisions(
+                [e.unified_id for e in entries],
+                visibility_scope=visibility_scope,
+                subject=subject,
+            )
         if resolved_ids == [e.unified_id for e in entries]:
             return entries[:limit]
 
@@ -300,7 +367,13 @@ class MemoryManager:
                 )
         return resolved_entries[:limit]
 
-    def resolve_active_revisions(self, ids: list[str]) -> list[str]:
+    def resolve_active_revisions(
+        self,
+        ids: list[str],
+        *,
+        visibility_scope: str | None = None,
+        subject: str | None = None,
+    ) -> list[str]:
         """Suppress superseded revisions for any semantically retrieved source_id.
 
         For retrieved records carrying both ``source_id`` (str) and integer
@@ -309,12 +382,15 @@ class MemoryManager:
         revision(s) at the source's highest rank. Multiple records tied at the
         same maximum revision are all preserved so conflicts remain visible.
         Records without ``source_id``/``revision`` metadata pass through unchanged.
+        When ``visibility_scope`` or ``subject`` is provided, records outside the
+        requested scope are excluded from both input candidates and promotion.
         """
         if not ids:
             return []
         rows = self._episodic_rows(ids)
         source_ids: set[str] = set()
         parsed_meta: dict[str, dict] = {}
+        scoped_ids: list[str] = []
         for uid in ids:
             row = rows.get(uid)
             if not row:
@@ -327,6 +403,11 @@ class MemoryManager:
                 )
             except (TypeError, json.JSONDecodeError):
                 meta = {}
+            if not self._matches_scope(
+                meta, visibility_scope=visibility_scope, subject=subject
+            ):
+                continue
+            scoped_ids.append(uid)
             parsed_meta[uid] = meta
             sid = meta.get("source_id")
             rev = meta.get("revision")
@@ -339,7 +420,7 @@ class MemoryManager:
                 source_ids.add(sid)
 
         if not source_ids:
-            return list(ids)
+            return list(scoped_ids)
 
         placeholders = ",".join("?" * len(source_ids))
         with sqlite3.connect(self.db_path) as conn:
@@ -362,6 +443,10 @@ class MemoryManager:
                 )
             except (TypeError, json.JSONDecodeError):
                 continue
+            if not self._matches_scope(
+                smeta, visibility_scope=visibility_scope, subject=subject
+            ):
+                continue
             sid = smeta.get("source_id")
             rev = smeta.get("revision")
             if not (
@@ -381,7 +466,7 @@ class MemoryManager:
         resolved: list[str] = []
         seen_uids: set[str] = set()
         emitted_sources: set[str] = set()
-        for uid in ids:
+        for uid in scoped_ids:
             meta = parsed_meta.get(uid, {})
             sid = meta.get("source_id")
             rev = meta.get("revision")
@@ -399,6 +484,130 @@ class MemoryManager:
                         seen_uids.add(active_uid)
                         resolved.append(active_uid)
             else:
+                if uid not in seen_uids:
+                    seen_uids.add(uid)
+                    resolved.append(uid)
+        return resolved
+
+    def resolve_historical_revisions(
+        self,
+        ids: list[str],
+        *,
+        visibility_scope: str | None = None,
+        subject: str | None = None,
+    ) -> list[str]:
+        """Promote superseded (historical) revisions for historical belief queries.
+
+        For retrieved records carrying ``source_id`` and integer ``revision``
+        within the requested ``visibility_scope`` / ``subject``, returns older
+        revisions (``revision < max_revision``) ordered chronologically so
+        historical recall recovers prior beliefs without mixing in the current
+        superseding revision.
+        """
+        if not ids:
+            return []
+        rows = self._episodic_rows(ids)
+        source_ids: set[str] = set()
+        parsed_meta: dict[str, dict] = {}
+        scoped_ids: list[str] = []
+        for uid in ids:
+            row = rows.get(uid)
+            if not row:
+                continue
+            try:
+                meta = (
+                    json.loads(row["metadata"])
+                    if isinstance(row["metadata"], str)
+                    else {}
+                )
+            except (TypeError, json.JSONDecodeError):
+                meta = {}
+            if not self._matches_scope(
+                meta, visibility_scope=visibility_scope, subject=subject
+            ):
+                continue
+            scoped_ids.append(uid)
+            parsed_meta[uid] = meta
+            sid = meta.get("source_id")
+            rev = meta.get("revision")
+            if (
+                isinstance(sid, str)
+                and sid
+                and isinstance(rev, int)
+                and not isinstance(rev, bool)
+            ):
+                source_ids.add(sid)
+
+        if not source_ids:
+            return list(scoped_ids)
+
+        placeholders = ",".join("?" * len(source_ids))
+        with sqlite3.connect(self.db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            all_source_rows = conn.execute(
+                f"SELECT unified_id, metadata FROM episodic "
+                f"WHERE json_extract(metadata, '$.source_id') IN ({placeholders}) "
+                f"ORDER BY rowid ASC",
+                sorted(source_ids),
+            ).fetchall()
+
+        revs_by_source: dict[str, list[tuple[int, str]]] = {}
+        max_rev_by_source: dict[str, int] = {}
+        for srow in all_source_rows:
+            try:
+                smeta = (
+                    json.loads(srow["metadata"])
+                    if isinstance(srow["metadata"], str)
+                    else {}
+                )
+            except (TypeError, json.JSONDecodeError):
+                continue
+            if not self._matches_scope(
+                smeta, visibility_scope=visibility_scope, subject=subject
+            ):
+                continue
+            sid = smeta.get("source_id")
+            rev = smeta.get("revision")
+            if not (
+                isinstance(sid, str)
+                and sid in source_ids
+                and isinstance(rev, int)
+                and not isinstance(rev, bool)
+            ):
+                continue
+            revs_by_source.setdefault(sid, []).append((rev, srow["unified_id"]))
+            cur_max = max_rev_by_source.get(sid)
+            if cur_max is None or rev > cur_max:
+                max_rev_by_source[sid] = rev
+
+        historical_by_source: dict[str, list[str]] = {}
+        for sid, items in revs_by_source.items():
+            max_rev = max_rev_by_source[sid]
+            older = [uid for rev, uid in items if rev < max_rev]
+            if older:
+                historical_by_source[sid] = older
+
+        resolved: list[str] = []
+        seen_uids: set[str] = set()
+        emitted_sources: set[str] = set()
+        for uid in scoped_ids:
+            meta = parsed_meta.get(uid, {})
+            sid = meta.get("source_id")
+            rev = meta.get("revision")
+            if (
+                isinstance(sid, str)
+                and sid in historical_by_source
+                and isinstance(rev, int)
+                and not isinstance(rev, bool)
+            ):
+                if sid in emitted_sources:
+                    continue
+                emitted_sources.add(sid)
+                for hist_uid in historical_by_source[sid]:
+                    if hist_uid not in seen_uids:
+                        seen_uids.add(hist_uid)
+                        resolved.append(hist_uid)
+            elif not (isinstance(sid, str) and sid in max_rev_by_source):
                 if uid not in seen_uids:
                     seen_uids.add(uid)
                     resolved.append(uid)
@@ -460,10 +669,24 @@ class MemoryManager:
         }
 
     async def recall(
-        self, query: str, limit: int = 20, decay_weight: float = 1.0
+        self,
+        query: str,
+        limit: int = 20,
+        decay_weight: float = 1.0,
+        *,
+        visibility_scope: str | None = None,
+        subject: str | None = None,
+        revision_mode: str = "active",
     ) -> list[MemoryEntry]:
         return await anyio.to_thread.run_sync(
-            self.recall_sync, query, limit, decay_weight
+            lambda: self.recall_sync(
+                query,
+                limit=limit,
+                decay_weight=decay_weight,
+                visibility_scope=visibility_scope,
+                subject=subject,
+                revision_mode=revision_mode,
+            )
         )
 
     def get_recent_sync(self, event_type: str, limit: int = 5) -> list[MemoryEntry]:

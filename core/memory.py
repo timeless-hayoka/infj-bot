@@ -336,11 +336,27 @@ class DriftMemory:
             "Do not pick a side; abstain or return UNKNOWN.\n---\n"
         )
 
-    def retrieve_context(self, query, n_results=5, include_metadata=False, rerank=True):
+    def retrieve_context(
+        self,
+        query,
+        n_results=5,
+        include_metadata=False,
+        rerank=True,
+        *,
+        visibility_scope: str | None = None,
+        subject: str | None = None,
+        revision_mode: str = "active",
+    ):
         """Retrieve memory with hybrid reranking (semantic + importance + recency)."""
         # MemoryManager recall already handles Ebbinghaus recency & hybrid scoring.
         # We can just fetch via recall_sync.
-        entries = self.unified_manager.recall_sync(query, limit=n_results)
+        entries = self.unified_manager.recall_sync(
+            query,
+            limit=n_results,
+            visibility_scope=visibility_scope,
+            subject=subject,
+            revision_mode=revision_mode,
+        )
         try:
             from drift.core.causal_wiring import retrieved_memory_keys_var
 
@@ -355,7 +371,15 @@ class DriftMemory:
             return banner + "\n---\n".join([e.event.content for e in entries])
         return [(e.event.content, e.metadata) for e in entries]
 
-    def retrieve_context_ranked(self, query, n_results=5):
+    def retrieve_context_ranked(
+        self,
+        query,
+        n_results=5,
+        *,
+        visibility_scope: str | None = None,
+        subject: str | None = None,
+        revision_mode: str = "active",
+    ):
         """
         Retrieve memory context re-ranked by the V4 DMU (Dynamic Memory Unit).
 
@@ -373,12 +397,21 @@ class DriftMemory:
             # self.embedding_function follows the Chroma protocol (takes list of docs)
             query_embeddings = self.embedding_function([query])
             if not query_embeddings:
-                return self.retrieve_context(query, n_results=n_results)
+                return self.retrieve_context(
+                    query,
+                    n_results=n_results,
+                    visibility_scope=visibility_scope,
+                    subject=subject,
+                    revision_mode=revision_mode,
+                )
             query_embedding = list(query_embeddings[0])
 
             retriever = DMURetriever(
                 chroma_collection=self.unified_manager.collection,
                 psc_engine=get_psc_engine(),
+            )
+            where = self.unified_manager._build_chroma_where(
+                visibility_scope=visibility_scope, subject=subject
             )
 
             # Retrieve via V4 DMU re-ranking (broader candidate pool)
@@ -386,15 +419,33 @@ class DriftMemory:
                 query_embedding=query_embedding,
                 top_k=n_results,
                 n_candidates=n_results * 4,
+                where=where,
             )
 
             ranked_ids = list(dict.fromkeys(item["id"] for item in results))
-            ranked_ids = self.unified_manager.resolve_active_revisions(ranked_ids)
+            if revision_mode == "historical":
+                ranked_ids = self.unified_manager.resolve_historical_revisions(
+                    ranked_ids,
+                    visibility_scope=visibility_scope,
+                    subject=subject,
+                )
+            else:
+                ranked_ids = self.unified_manager.resolve_active_revisions(
+                    ranked_ids,
+                    visibility_scope=visibility_scope,
+                    subject=subject,
+                )
             # SQLite remains authoritative for text and deletion, as in standard recall.
             contents = self.unified_manager.get_contents_by_id(ranked_ids)
             selected = [key for key in ranked_ids if contents.get(key)]
             if not selected:
-                return self.retrieve_context(query, n_results=n_results)
+                return self.retrieve_context(
+                    query,
+                    n_results=n_results,
+                    visibility_scope=visibility_scope,
+                    subject=subject,
+                    revision_mode=revision_mode,
+                )
 
             from drift.core.causal_wiring import retrieved_memory_keys_var
 
@@ -408,7 +459,13 @@ class DriftMemory:
                 "Ranked memory retrieval failed (%s); using standard recall",
                 type(exc).__name__,
             )
-            return self.retrieve_context(query, n_results=n_results)
+            return self.retrieve_context(
+                query,
+                n_results=n_results,
+                visibility_scope=visibility_scope,
+                subject=subject,
+                revision_mode=revision_mode,
+            )
 
     def _rerank(
         self, documents, metadatas, distances, top_k=5
@@ -416,8 +473,23 @@ class DriftMemory:
         # Deprecated: _rerank logic is now handled internally by MemoryManager.recall
         return [], []
 
-    def search(self, query, n_results=5):
-        return self.retrieve_context(query, n_results=n_results, include_metadata=True)
+    def search(
+        self,
+        query,
+        n_results=5,
+        *,
+        visibility_scope: str | None = None,
+        subject: str | None = None,
+        revision_mode: str = "active",
+    ):
+        return self.retrieve_context(
+            query,
+            n_results=n_results,
+            include_metadata=True,
+            visibility_scope=visibility_scope,
+            subject=subject,
+            revision_mode=revision_mode,
+        )
 
     def recent_interactions(self, limit=10):
         entries = self.unified_manager.get_recent_sync("interaction", limit=limit)

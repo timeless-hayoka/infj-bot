@@ -209,6 +209,7 @@ class DMURetriever:
         n_candidates: int = 50,  # fetch more candidates, re-rank with DMU
         current_cycle: int = 0,
         explain: bool = False,
+        where: dict | None = None,
     ) -> list[dict] | tuple[list[dict], list[DMUScoreDecomposition]]:
         """
         DMU-weighted retrieval.
@@ -224,11 +225,24 @@ class DMURetriever:
         """
         # 1. Raw ChromaDB retrieval (broader candidate pool)
         try:
-            raw = self.collection.query(
-                query_embeddings=[query_embedding],
-                n_results=min(n_candidates, 100),
-                include=["documents", "metadatas", "distances"],
-            )
+            query_kwargs = {
+                "query_embeddings": [query_embedding],
+                "n_results": min(n_candidates, 100),
+                "include": ["documents", "metadatas", "distances"],
+            }
+            if where is not None:
+                query_kwargs["where"] = where
+            try:
+                raw = self.collection.query(**query_kwargs)
+            except Exception:
+                if where is None:
+                    raise
+                matched = self.collection.get(where=where, include=[])
+                matched_n = len(matched.get("ids") or [])
+                if matched_n == 0:
+                    return ([], []) if explain else []
+                query_kwargs["n_results"] = min(n_candidates, matched_n)
+                raw = self.collection.query(**query_kwargs)
         except Exception as e:
             logging.getLogger(__name__).debug(
                 "Operation failed; applying fallback", exc_info=True

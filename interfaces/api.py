@@ -1791,6 +1791,14 @@ async def api_chat(request: Request):
 
     state_override_var.set(payload.get("state"))
 
+    visibility_scope = payload.get("visibility_scope")
+    subject = payload.get("subject")
+    revision_mode = payload.get("revision_mode", "active")
+    if revision_mode not in ("active", "historical"):
+        return JSONResponse(
+            {"error": "revision_mode must be 'active' or 'historical'"}, status_code=400
+        )
+
     brain_worker = _get_brain()
     prompt, emotion, dissonance = build_chat_prompt(
         message,
@@ -1799,6 +1807,9 @@ async def api_chat(request: Request):
         goals_db=goals_db,
         doc_store=_get_doc_store(),
         prefs=state.prefs,
+        visibility_scope=visibility_scope,
+        subject=subject,
+        revision_mode=revision_mode,
     )
 
     cancel_event = threading.Event()
@@ -1894,6 +1905,14 @@ async def api_chat_stream(request: Request):
 
     state_override_var.set(payload.get("state"))
 
+    visibility_scope = payload.get("visibility_scope")
+    subject = payload.get("subject")
+    revision_mode = payload.get("revision_mode", "active")
+    if revision_mode not in ("active", "historical"):
+        return JSONResponse(
+            {"error": "revision_mode must be 'active' or 'historical'"}, status_code=400
+        )
+
     brain_worker = _get_brain()
     prompt, emotion, dissonance = build_chat_prompt(
         message,
@@ -1902,6 +1921,9 @@ async def api_chat_stream(request: Request):
         goals_db=goals_db,
         doc_store=_get_doc_store(),
         prefs=state.prefs,
+        visibility_scope=visibility_scope,
+        subject=subject,
+        revision_mode=revision_mode,
     )
 
     cancel_event = threading.Event()
