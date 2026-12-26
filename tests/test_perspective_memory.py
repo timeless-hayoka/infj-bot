@@ -225,3 +225,64 @@ def test_live_callers_forward_perspective_filters(tmp_path: Path, monkeypatch) -
     assert "Monday" in out
     assert "ZETA-9" not in out
 
+
+def test_http_api_chat_forwards_perspective_fields_and_validates_mode(monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+
+    from interfaces import api as api_mod
+
+    captured: dict = {}
+
+    def fake_build_chat_prompt(message, *args, **kwargs):
+        captured["message"] = message
+        captured["visibility_scope"] = kwargs.get("visibility_scope")
+        captured["subject"] = kwargs.get("subject")
+        captured["revision_mode"] = kwargs.get("revision_mode")
+        return "PROMPT_OK", {"label": "neutral", "intensity": 0.0}, {"score": 0.0}
+
+    import threading
+
+    class FakeBrain:
+        _request_budget_local = threading.local()
+
+        def agent_turn(self, prompt, **kwargs):
+            return "ANSWER_OK"
+
+        def evaluate_last(self, prompt, output):
+            return None
+
+    class FakeMemory:
+        def save_interaction(self, *args, **kwargs):
+            return None
+
+    monkeypatch.setattr(api_mod, "build_chat_prompt", fake_build_chat_prompt)
+    monkeypatch.setattr(api_mod, "_get_brain", lambda: FakeBrain())
+    monkeypatch.setattr(api_mod, "_get_memory", lambda: FakeMemory())
+    monkeypatch.setattr(api_mod, "_get_doc_store", lambda: None)
+
+    client = TestClient(api_mod.app)
+
+    bad = client.post(
+        "/api/chat",
+        json={"message": "hi", "revision_mode": "invalid_mode"},
+    )
+    assert bad.status_code == 400
+
+    ok = client.post(
+        "/api/chat",
+        json={
+            "message": "What did Sam originally believe?",
+            "visibility_scope": "patient_visible",
+            "subject": "PAT-SAM",
+            "revision_mode": "historical",
+        },
+    )
+    assert ok.status_code == 200
+    assert captured == {
+        "message": "What did Sam originally believe?",
+        "visibility_scope": "patient_visible",
+        "subject": "PAT-SAM",
+        "revision_mode": "historical",
+    }
+
+
