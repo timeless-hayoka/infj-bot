@@ -79,14 +79,14 @@ def _fsync_json(path: Path, data: Any) -> None:
     tmp.replace(path)
 
 
-def _sandbox_env(sandbox_dir: Path) -> dict[str, str]:
+def _sandbox_env(sandbox_dir: Path, embedder_mode: str = "local") -> dict[str, str]:
     env = os.environ.copy()
     env.update(
         {
             "PYTHONPATH": str(REPO_ROOT),
             "DRIFT_OS_ROOT": str(sandbox_dir / "drift_os"),
             "INFJ_DATA_DIR": str(sandbox_dir / "infj_data"),
-            "DRIFT_USE_LOCAL_EMBEDDINGS": "true",
+            "DRIFT_USE_LOCAL_EMBEDDINGS": "false" if embedder_mode == "semantic" else "true",
             "DRIFT_FAST_MODE": "true",
             "DRIFT_PREFER_LOCAL": "true",
             "DRIFT_USE_LOCAL_FALLBACK": "true",
@@ -104,6 +104,16 @@ def _sandbox_env(sandbox_dir: Path) -> dict[str, str]:
         }
     )
     return env
+
+
+def _get_embedder(embedder_mode: str):
+    if embedder_mode == "semantic":
+        from drift.core.embeddings import SemanticEmbeddingFunction
+
+        return SemanticEmbeddingFunction()
+    from drift.core.embeddings import LocalEmbeddingFunction
+
+    return LocalEmbeddingFunction()
 
 
 def _cosine(a: list[float], b: list[float]) -> float:
@@ -382,9 +392,8 @@ def build_frozen_dataset() -> tuple[dict[str, Any], dict[str, Any]]:
 # Workers
 # ---------------------------------------------------------------------------
 def _worker_write(condition: str, sandbox_dir: Path, payload: dict[str, Any]) -> None:
-    from drift.core.embeddings import LocalEmbeddingFunction
-
-    embedder = LocalEmbeddingFunction()
+    embedder_mode = payload.get("embedder", "local")
+    embedder = _get_embedder(embedder_mode)
     if condition == "A_flat_persistent":
         db_path = sandbox_dir / "flat_store" / "flat_memory.db"
         db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -396,21 +405,23 @@ def _worker_write(condition: str, sandbox_dir: Path, payload: dict[str, Any]) ->
             )
             for rec in payload["records"]:
                 uid = str(uuid.uuid4())
-                vec = list(embedder([rec["content"]])[0])
+                vec = [float(x) for x in embedder([rec["content"]])[0]]
                 conn.execute(
                     "INSERT INTO flat_records (unified_id, record_id, content, metadata, embedding) VALUES (?, ?, ?, ?, ?)",
                     (uid, rec["record_id"], rec["content"], json.dumps(rec), json.dumps(vec)),
                 )
             conn.commit()
     else:
+        import drift.core.embeddings as drift_emb
         from drift.core.memory import DriftMemory
         from drift.core.unified_memory import Event
 
+        drift_emb._global_embedding_function = embedder
         drift_root = Path(os.environ["DRIFT_OS_ROOT"]).resolve()
         memory = DriftMemory(
             persist_directory=str(drift_root / "memory" / "chroma"),
             embedding_function=embedder,
-            use_semantic=False,
+            use_semantic=(embedder_mode == "semantic"),
         )
         for rec in payload["records"]:
             ts = datetime.fromisoformat(rec["timestamp"])
@@ -431,9 +442,8 @@ def _worker_write(condition: str, sandbox_dir: Path, payload: dict[str, Any]) ->
 
 
 def _worker_read(condition: str, sandbox_dir: Path, payload: dict[str, Any]) -> None:
-    from drift.core.embeddings import LocalEmbeddingFunction
-
-    embedder = LocalEmbeddingFunction()
+    embedder_mode = payload.get("embedder", "local")
+    embedder = _get_embedder(embedder_mode)
     query = payload["query"]
 
     if condition == "A_flat_persistent":
@@ -442,7 +452,7 @@ def _worker_read(condition: str, sandbox_dir: Path, payload: dict[str, Any]) -> 
             conn.row_factory = sqlite3.Row
             rows = conn.execute("SELECT seq, unified_id, record_id, content, metadata, embedding FROM flat_records ORDER BY seq ASC").fetchall()
         sqlite_snap = [{"unified_id": r["unified_id"], "record_id": r["record_id"], "metadata": json.loads(r["metadata"])} for r in rows]
-        q_vec = list(embedder([query])[0])
+        q_vec = [float(x) for x in embedder([query])[0]]
         scored = [(_cosine(q_vec, json.loads(r["embedding"])), r["seq"], r["unified_id"], r["record_id"], r["content"], json.loads(r["metadata"])) for r in rows]
         scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
         ranked = [
@@ -453,16 +463,18 @@ def _worker_read(condition: str, sandbox_dir: Path, payload: dict[str, Any]) -> 
         captured_request = f"[MEMORY CONTEXT]\n{mem_block}\n\nUser: {query}"
         chroma_snap = None
     else:
+        import drift.core.embeddings as drift_emb
         from drift.core.cognitive_orchestrator import CognitiveOrchestrator
         from drift.core.commands import BotState
         from drift.core.memory import DriftMemory
         from drift.core.plugins.preferences import PreferenceStore
 
+        drift_emb._global_embedding_function = embedder
         drift_root = Path(os.environ["DRIFT_OS_ROOT"]).resolve()
         memory = DriftMemory(
             persist_directory=str(drift_root / "memory" / "chroma"),
             embedding_function=embedder,
-            use_semantic=False,
+            use_semantic=(embedder_mode == "semantic"),
         )
         with sqlite3.connect(memory.unified_manager.db_path) as conn:
             conn.row_factory = sqlite3.Row
@@ -585,6 +597,7 @@ def main() -> None:
     parser.add_argument("--sandbox-dir", type=Path, default=None)
     parser.add_argument("--payload-json", type=str, default=None)
     parser.add_argument("--run-dir", type=Path, default=None)
+    parser.add_argument("--embedder", choices=("local", "semantic"), default="local")
     parser.add_argument("--skip-llm", action="store_true")
     args = parser.parse_args()
 
@@ -610,9 +623,9 @@ def main() -> None:
             obs_id = f"{pid}__{cond}"
             with tempfile.TemporaryDirectory(prefix=f"pam002_{obs_id}_") as td:
                 sdir = Path(td).resolve()
-                env = _sandbox_env(sdir)
+                env = _sandbox_env(sdir, embedder_mode=args.embedder)
                 rw = subprocess.run(
-                    [sys.executable, str(Path(__file__).resolve()), "--worker", "write", "--condition", cond, "--sandbox-dir", str(sdir), "--payload-json", json.dumps({"records": probe["records"]})],
+                    [sys.executable, str(Path(__file__).resolve()), "--worker", "write", "--condition", cond, "--sandbox-dir", str(sdir), "--payload-json", json.dumps({"records": probe["records"], "embedder": args.embedder})],
                     cwd=str(REPO_ROOT), env=env, capture_output=True, text=True, timeout=120, check=False,
                 )
                 if rw.returncode != 0:
@@ -620,7 +633,7 @@ def main() -> None:
                 w_out = json.loads([ln for ln in rw.stdout.splitlines() if ln.strip()][-1])
 
                 rr = subprocess.run(
-                    [sys.executable, str(Path(__file__).resolve()), "--worker", "read", "--condition", cond, "--sandbox-dir", str(sdir), "--payload-json", json.dumps({"query": probe["query"], "subject": probe["subject"], "visibility_policy": probe["visibility_policy"]})],
+                    [sys.executable, str(Path(__file__).resolve()), "--worker", "read", "--condition", cond, "--sandbox-dir", str(sdir), "--payload-json", json.dumps({"query": probe["query"], "subject": probe["subject"], "visibility_policy": probe["visibility_policy"], "embedder": args.embedder})],
                     cwd=str(REPO_ROOT), env=env, capture_output=True, text=True, timeout=120, check=False,
                 )
                 if rr.returncode != 0:
@@ -671,6 +684,7 @@ def main() -> None:
 
     summary: dict[str, Any] = {
         "experiment": "PAM-002",
+        "embedder": args.embedder,
         "run_id": run_dir.name,
         "git_rev": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(REPO_ROOT), text=True).strip(),
         "negative_control_passed": neg_ctrl["passed"],
