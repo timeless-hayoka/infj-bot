@@ -2285,6 +2285,300 @@ async def api_anchor_snapshot(limit: int = 5):
     return _anchor_snapshot(limit=limit)
 
 
+@app.get("/api/lifecycle")
+async def api_lifecycle_status():
+    from drift.core.life_cycle import get_life_cycle
+    from drift.core.social_listener import SocialListener
+
+    lc = get_life_cycle()
+    snap = lc.snapshot()
+    snap["conversational_style"] = SocialListener().format_prompt_snippet()
+    return snap
+
+
+@app.post("/api/lifecycle/sleep")
+async def api_lifecycle_sleep(request: Request):
+    from drift.core.life_cycle import get_life_cycle
+
+    payload = await read_json(request) or {}
+    thoughts = payload.get("candidate_thoughts")
+    if thoughts is not None and not isinstance(thoughts, list):
+        return JSONResponse(
+            {"error": "candidate_thoughts must be a list of strings"}, status_code=400
+        )
+    lc = get_life_cycle()
+    return await asyncio.to_thread(
+        lc.run_sleep_cycle,
+        candidate_thoughts=[str(t) for t in thoughts] if thoughts else None,
+        shadow_depth=float(payload.get("shadow_depth", 0.0)),
+    )
+
+
+@app.post("/api/social-listen")
+async def api_social_listen(request: Request):
+    from drift.core.social_listener import SocialListener, parse_plain_transcript
+
+    payload = await read_json(request)
+    if payload is None:
+        return JSONResponse({"error": "invalid JSON body"}, status_code=400)
+    if payload.get("consent_acknowledged") is not True:
+        return JSONResponse(
+            {"error": "Explicit consent_acknowledged=true is required."},
+            status_code=403,
+        )
+
+    turns = payload.get("turns")
+    if turns is None and payload.get("transcript"):
+        turns = parse_plain_transcript(str(payload["transcript"]))
+    if not isinstance(turns, list) or not turns:
+        return JSONResponse(
+            {"error": "Provide non-empty `turns` list or `transcript` string."},
+            status_code=400,
+        )
+
+    listener = SocialListener()
+    result = await asyncio.to_thread(
+        listener.ingest_transcript_turns,
+        turns,
+        consent_acknowledged=True,
+        source_label=str(payload.get("source_label") or "api_transcript"),
+    )
+    result["style_snippet"] = listener.format_prompt_snippet()
+    return result
+
+
+_rcce_tx_lock = threading.Lock()
+_rcce_committed_tx: dict[str, dict] = {}
+_rcce_inflight_tx: dict[str, asyncio.Future] = {}
+
+
+def _snapshot_homeostasis_summary() -> str:
+    try:
+        from drift.core.homeostasis import get_homeostasis
+
+        homeo = get_homeostasis()
+        return (
+            f"load={round(getattr(homeo, 'allostatic_load', 0.0), 2)} "
+            f"| crisis={bool(getattr(homeo, 'crisis_mode', False))} "
+            f"| weather={getattr(homeo, 'weather', 'clear')}"
+        )
+    except (ImportError, OSError, RuntimeError):
+        return "load=0.0 | crisis=false | weather=clear"
+
+
+@app.post("/api/rcce/turn")
+async def api_rcce_turn(request: Request):
+    """Condition-routed RCCE evaluation endpoint for INFJ-Bot.
+
+    Enforces real condition isolation across:
+      - C0_stateless: zero memory read/write, zero homeostasis/DMU salience
+      - C1_ablated: raw top-N memory retrieval without supersession filtering or DMU/homeostasis
+      - T_full_rcce: canonical supersession-filtered + DMU-salience-ranked memory + homeostasis
+    Also enforces transaction-ID (`tx_id`) idempotency so duplicate side effects are prevented.
+    """
+    from drift.core.rcce_routing import (
+        assemble_rcce_prompt,
+        filter_and_rank_for_rcce,
+        generate_rcce_isolated,
+        validate_condition,
+    )
+
+    payload = await read_json(request)
+    if payload is None:
+        return JSONResponse({"error": "invalid JSON body"}, status_code=400)
+
+    prompt_text = str(payload.get("prompt") or payload.get("message") or "").strip()
+    if not prompt_text:
+        return JSONResponse({"error": "prompt is required"}, status_code=400)
+
+    raw_condition = (
+        payload.get("condition")
+        or request.headers.get("X-RCCE-Condition")
+        or "T_full_rcce"
+    )
+    try:
+        condition, mode = validate_condition(str(raw_condition))
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+
+    tx_id = str(payload.get("tx_id") or "").strip()
+    inflight_fut: asyncio.Future | None = None
+    if tx_id:
+        for _ in range(3):
+            wait_fut: asyncio.Future | None = None
+            with _rcce_tx_lock:
+                cached = _rcce_committed_tx.get(tx_id)
+                if cached is not None:
+                    return {**cached, "deduplicated": True}
+                wait_fut = _rcce_inflight_tx.get(tx_id)
+                if wait_fut is None:
+                    inflight_fut = asyncio.get_running_loop().create_future()
+                    inflight_fut.add_done_callback(
+                        lambda f: f.exception() if not f.cancelled() else None
+                    )
+                    _rcce_inflight_tx[tx_id] = inflight_fut
+                    break
+            if wait_fut is not None:
+                try:
+                    cached = await asyncio.shield(wait_fut)
+                    return {**cached, "deduplicated": True}
+                except asyncio.CancelledError:
+                    if not wait_fut.cancelled():
+                        raise
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug(
+                        "RCCE tx_id=%s uncommitted leader failed (%s); follower retrying",
+                        tx_id,
+                        type(exc).__name__,
+                    )
+                    continue
+        else:
+            return JSONResponse(
+                {"error": f"concurrent leader retries exhausted for tx_id={tx_id}"},
+                status_code=503,
+            )
+
+    try:
+        top_n = max(1, min(int(payload.get("top_n", 5)), 25))
+        persist = bool(payload.get("persist", condition != "C0_stateless"))
+        concept = str(payload.get("concept") or "rcce_eval")
+        importance = float(payload.get("importance", 0.85))
+        metadata = dict(payload.get("metadata") or {})
+
+        started = time.perf_counter()
+        retrieved_records: list[dict] = []
+        filtered_stale_count = 0
+        homeostasis_summary: str | None = None
+
+        if condition in {"C1_ablated", "T_full_rcce"}:
+            recall_limit = max(top_n * 5, 50) if condition == "T_full_rcce" else top_n
+            mem = _get_memory()
+            recall_fn = (
+                getattr(
+                    mem.unified_manager,
+                    "recall_raw_sync",
+                    mem.unified_manager.recall_sync,
+                )
+                if condition == "C1_ablated"
+                else mem.unified_manager.recall_sync
+            )
+            raw_entries = await asyncio.to_thread(
+                recall_fn, prompt_text, limit=recall_limit
+            )
+            normalized = [
+                {
+                    "id": getattr(e, "unified_id", f"mem_{i}"),
+                    "content": getattr(getattr(e, "event", None), "content", str(e)),
+                    "importance": getattr(e, "importance", 0.5),
+                    "metadata": getattr(e, "metadata", {}) or {},
+                    "order": i,
+                }
+                for i, e in enumerate(raw_entries or [])
+            ]
+            if condition == "T_full_rcce":
+                active_ranked, stale = filter_and_rank_for_rcce(normalized)
+                retrieved_records = active_ranked[:top_n]
+                filtered_stale_count = len(stale)
+                homeostasis_summary = _snapshot_homeostasis_summary()
+            else:
+                retrieved_records = normalized[:top_n]
+
+        assembled_prompt = assemble_rcce_prompt(
+            prompt_text,
+            condition,
+            retrieved_records=retrieved_records,
+            homeostasis_summary=homeostasis_summary,
+        )
+
+        brain_worker = _get_brain()
+        output = await asyncio.to_thread(
+            generate_rcce_isolated,
+            brain_worker,
+            assembled_prompt,
+            condition,
+            raw_user_input=prompt_text,
+        )
+        if not isinstance(output, str):
+            output = str(output or "")
+
+        persisted_record_id: str | None = None
+        if persist and condition != "C0_stateless":
+            try:
+                from drift.core.unified_memory import Event
+
+                event_obj: object = Event(type="learned_knowledge", content=prompt_text)
+            except (ImportError, ModuleNotFoundError):
+                event_obj = SimpleNamespace(
+                    type="learned_knowledge", content=prompt_text
+                )
+
+            mem = _get_memory()
+            meta_to_store = {
+                "concept": concept,
+                "importance": importance,
+                "condition": condition,
+                "tx_id": tx_id or None,
+                **metadata,
+            }
+            persisted_record_id = await asyncio.to_thread(
+                mem.unified_manager.remember_sync,
+                event_obj,
+                meta_to_store,
+            )
+
+        elapsed_ms = round((time.perf_counter() - started) * 1000.0, 3)
+        eval_count = getattr(brain_worker, "last_eval_count", None)
+        last_meta = getattr(brain_worker, "last_response_metadata", None) or {}
+        prompt_eval_count = last_meta.get("prompt_eval_count")
+
+        result = {
+            "bot": "infj-bot",
+            "condition": condition,
+            "mode": mode,
+            "tx_id": tx_id or None,
+            "deduplicated": False,
+            "response": output.strip(),
+            "eval_count": eval_count
+            if isinstance(eval_count, int)
+            else last_meta.get("eval_count"),
+            "prompt_eval_count": prompt_eval_count
+            if isinstance(prompt_eval_count, int)
+            else None,
+            "retrieved_count": len(retrieved_records),
+            "retrieved_ids": [r["id"] for r in retrieved_records],
+            "filtered_stale_count": filtered_stale_count,
+            "homeostasis_applied": condition == "T_full_rcce",
+            "dmu_salience_applied": condition == "T_full_rcce",
+            "persisted": bool(persisted_record_id),
+            "record_id": persisted_record_id,
+            "latency_ms": elapsed_ms,
+        }
+
+        if tx_id:
+            with _rcce_tx_lock:
+                _rcce_committed_tx[tx_id] = result
+                if (
+                    inflight_fut is not None
+                    and _rcce_inflight_tx.get(tx_id) is inflight_fut
+                ):
+                    _rcce_inflight_tx.pop(tx_id, None)
+            if inflight_fut is not None and not inflight_fut.done():
+                inflight_fut.set_result(result)
+
+        return result
+    except BaseException as exc:
+        if inflight_fut is not None:
+            with _rcce_tx_lock:
+                if _rcce_inflight_tx.get(tx_id) is inflight_fut:
+                    _rcce_inflight_tx.pop(tx_id, None)
+            if not inflight_fut.done():
+                if isinstance(exc, asyncio.CancelledError):
+                    inflight_fut.cancel()
+                else:
+                    inflight_fut.set_exception(exc)
+        raise
+
+
 if __name__ == "__main__":
     import os
 

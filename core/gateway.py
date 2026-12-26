@@ -11,6 +11,7 @@ import json
 import logging
 import math
 import sqlite3
+import threading
 import time
 from pathlib import Path
 from typing import Optional
@@ -26,7 +27,9 @@ logger.setLevel(logging.INFO)
 DEFAULT_KEYS_DB = "gateway_keys.db"
 MAX_PAYLOAD_BYTES = 512 * 1024  # 512 KB limit to prevent RAM exhaustion
 QUEUE_TIMEOUT_SECONDS = 5.0  # Wait at most 5s in the queue before rejecting
-GLOBAL_CONCURRENCY_CAP = 3  # Concurrency limit for execution slots
+GLOBAL_CONCURRENCY_CAP = 15  # Concurrency limit for execution slots
+AUTH_KEY_CACHE_TTL_SECONDS = 60.0  # In-memory TTL cache for active API keys
+_MAX_KEY_CACHE_ENTRIES = 4096
 
 # Tier Definitions
 TIERS = {
@@ -135,8 +138,18 @@ state_manager = GatewayState()
 
 
 class HardenedGatewayMiddleware:
-    def __init__(self, app: ASGIApp, data_dir: str | None = None):
+    def __init__(
+        self,
+        app: ASGIApp,
+        data_dir: str | None = None,
+        key_cache_ttl: float = AUTH_KEY_CACHE_TTL_SECONDS,
+    ):
         self.app = app
+        self._key_cache_ttl = max(0.0, float(key_cache_ttl))
+        self._key_cache: dict[str, tuple[str, float]] = {}
+        self._key_cache_lock = threading.Lock()
+        self._auth_cache_hits: int = 0
+        self._auth_db_hits: int = 0
 
         # Resolve DB path using environment/data dir
         if not data_dir:
@@ -150,36 +163,69 @@ class HardenedGatewayMiddleware:
     def _init_db(self):
         """Creates the SQLite database for API keys."""
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(self.db_path)
-        cursor = conn.cursor()
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS keys (
-                key_prefix TEXT NOT NULL,
-                key_hash TEXT PRIMARY KEY,
-                tier TEXT NOT NULL,
-                created_at REAL NOT NULL,
-                active INTEGER DEFAULT 1
-            )
-        """)
-        conn.commit()
-        conn.close()
+        with sqlite3.connect(self.db_path, timeout=10.0) as conn:
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute("PRAGMA busy_timeout=5000;")
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS keys (
+                    key_prefix TEXT NOT NULL,
+                    key_hash TEXT PRIMARY KEY,
+                    tier TEXT NOT NULL,
+                    created_at REAL NOT NULL,
+                    active INTEGER DEFAULT 1
+                )
+            """)
+            conn.commit()
+
+    def invalidate_key_cache(self, raw_key: str | None = None) -> None:
+        """Evict one API key (or the entire cache) after revocation or tier update."""
+        with self._key_cache_lock:
+            if raw_key is None:
+                self._key_cache.clear()
+                return
+            key_hash = hashlib.sha256(raw_key.encode()).hexdigest()
+            self._key_cache.pop(key_hash, None)
 
     def _verify_key(self, raw_key: str) -> str | None:
-        """Checks if key is valid and returns its assigned tier."""
+        """Checks if key is valid and returns its assigned tier (TTL-cached)."""
         if not raw_key.startswith("drift_live_"):
             return None
 
         key_hash = hashlib.sha256(raw_key.encode()).hexdigest()
+        now = time.monotonic()
 
-        conn = sqlite3.connect(self.db_path)
-        cursor = conn.cursor()
-        cursor.execute(
-            "SELECT tier FROM keys WHERE key_hash = ? AND active = 1", (key_hash,)
-        )
-        row = cursor.fetchone()
-        conn.close()
+        if self._key_cache_ttl > 0:
+            with self._key_cache_lock:
+                cached = self._key_cache.get(key_hash)
+                if cached is not None:
+                    cached_tier, expires_at = cached
+                    if now < expires_at:
+                        self._auth_cache_hits += 1
+                        return cached_tier
+                    self._key_cache.pop(key_hash, None)
 
-        return row[0] if row else None
+        with sqlite3.connect(self.db_path, timeout=10.0) as conn:
+            conn.execute("PRAGMA busy_timeout=5000;")
+            row = conn.execute(
+                "SELECT tier FROM keys WHERE key_hash = ? AND active = 1", (key_hash,)
+            ).fetchone()
+        self._auth_db_hits += 1
+        tier = row[0] if row else None
+
+        if tier is not None and self._key_cache_ttl > 0:
+            with self._key_cache_lock:
+                if len(self._key_cache) >= _MAX_KEY_CACHE_ENTRIES:
+                    # Evict expired entries first, then oldest inserted entry
+                    expired = [
+                        k for k, (_, exp) in self._key_cache.items() if now >= exp
+                    ]
+                    for k in expired:
+                        self._key_cache.pop(k, None)
+                    if len(self._key_cache) >= _MAX_KEY_CACHE_ENTRIES:
+                        self._key_cache.pop(next(iter(self._key_cache)), None)
+                self._key_cache[key_hash] = (tier, now + self._key_cache_ttl)
+
+        return tier
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -429,7 +475,7 @@ class HardenedGatewayMiddleware:
                 return
 
             raw_key = auth_header.split(" ")[1]
-            tier = self._verify_key(raw_key)
+            tier = await asyncio.to_thread(self._verify_key, raw_key)
             if not tier:
                 logger.warning(f"Invalid API key signature from {client_ip} on {path}")
                 response = JSONResponse(

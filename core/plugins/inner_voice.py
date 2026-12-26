@@ -156,6 +156,7 @@ class InnerVoice:
             thought = self.generate_poetry()
         else:
             thought = self.reflect_on_self()
+        self.last_thought = thought
         being = context.being
         being.working_memory.append(thought)
         if len(being.working_memory) > 20:
@@ -191,6 +192,11 @@ class InnerVoice:
                 "Operation failed; applying fallback", exc_info=True
             )
 
+    def format_prompt_snippet(self) -> str:
+        """Return the most recent inner-voice reflection for prompt context."""
+        thought = getattr(self, "last_thought", "")
+        return f"[Inner Voice] {thought[:180]}" if thought else ""
+
 
 def _register():
     from drift.core.cognitive_architecture import (
@@ -208,8 +214,9 @@ def _register():
                 instance_factory=InnerVoice,
                 cycle_handler="cycle",
                 cycle_frequency=1,
+                cycle_condition="always",
                 cycle_priority=50,
-                prompt_formatter=None,
+                prompt_formatter="format_prompt_snippet",
                 prompt_priority=50,
                 prompt_section="cognitive",
             )

@@ -140,15 +140,16 @@ _embodiment = get_embodiment()
 _iit = PhiProxy()
 _homeostasis = get_homeostasis()
 _shadow = get_shadow()
-_last_interaction_time: datetime | None = None
+_last_interaction_time: datetime = datetime.now()
 _last_user_input: str = ""
-_last_interaction_data: dict | None = None
+_last_interaction_data: dict = {}
 
 
 def _wire_singletons():
     """Connect main.py's singleton instances into the cognitive architecture."""
     arch = CognitiveArchitecture()
     wiring = {
+        "being": get_being(),
         "emotional_field": _emotional_field,
         "values": _value_system,
         "relationship": _relationship,
@@ -168,13 +169,36 @@ def _wire_singletons():
         "embodiment": _embodiment,
         "phi_proxy": _iit,
         "homeostasis": _homeostasis,
+        "shadow": _shadow,
+        "global_workspace": get_workspace(),
     }
+    try:
+        from drift.core.coordination import get_coordinator
+
+        wiring["coordination"] = get_coordinator()
+    except (ImportError, RuntimeError):
+        logger.debug("Optional coordination plugin unavailable during startup wiring")
+
+    try:
+        from drift.core.plugins.anchor_knowledge import AnchorKnowledgePlugin
+
+        wiring["anchor_knowledge"] = AnchorKnowledgePlugin()
+    except (ImportError, RuntimeError):
+        logger.debug(
+            "Optional anchor_knowledge plugin unavailable during startup wiring"
+        )
+
     for name, instance in wiring.items():
         plugin = arch.get_plugin(name)
         if plugin is not None:
             plugin.instance = instance
         else:
             logger.warning("Plugin %s not found in architecture registry", name)
+
+    # Ensure every remaining enabled registered plugin has a live runtime instance
+    for plugin in arch.get_enabled_plugins():
+        if not plugin.is_instance_ready():
+            plugin.ensure_instance()
 
 
 # Wire singletons on module load so the architecture knows about them
@@ -200,6 +224,7 @@ _resilience = get_resilience()
 _resilience.health.register("memory", lambda: _check_memory_health())
 _resilience.health.register("brain", lambda: _check_brain_health())
 _resilience.health.register("elysium", lambda: _check_elysium_health())
+_resilience.health.register("anchor_knowledge", lambda: _check_knowledge_health())
 
 
 def _check_memory_health():
@@ -244,6 +269,24 @@ def _check_elysium_health():
         return HealthCheck("elysium", False, 0, str(exc))
 
 
+def _check_knowledge_health():
+    try:
+        from drift.core.anchor_context import list_anchor_repo_knowledge
+
+        topics = list_anchor_repo_knowledge()
+        return HealthCheck(
+            "anchor_knowledge",
+            len(topics) > 0,
+            0,
+            f"{len(topics)} structured ANCHOR knowledge topics indexed",
+        )
+    except Exception as exc:
+        logging.getLogger(__name__).debug(
+            "Operation failed; applying fallback", exc_info=True
+        )
+        return HealthCheck("anchor_knowledge", False, 0, str(exc))
+
+
 # Teach the being about its own architecture
 being = get_being()
 being.register_known_modules(
@@ -265,6 +308,15 @@ being.register_known_modules(
         "explorer",
         "creativity",
         "shadow",
+        "intuition",
+        "embodiment",
+        "phi_proxy",
+        "homeostasis",
+        "global_workspace",
+        "coordination",
+        "osint",
+        "osint_playbooks",
+        "anchor_knowledge",
         "elysium",
         "nexus",
         "council",
