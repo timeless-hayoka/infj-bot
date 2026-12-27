@@ -181,7 +181,7 @@ class TargetManager:
         query += " ORDER BY priority DESC, created_at DESC"
         with self._conn() as conn:
             rows = conn.execute(query, params).fetchall()
-        return [Target(**{k: r[k] for k in r}) for r in rows]
+        return [Target(**dict(r)) for r in rows]
 
     def get_authorized_targets(self) -> set[str]:
         """Return all in-scope assets for quick set checks."""

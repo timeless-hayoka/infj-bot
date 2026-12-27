@@ -2433,6 +2433,10 @@ def build_parser():
     meow = sub.add_parser("meow", help="Run the chaos gremlin code scanner.")
     meow.set_defaults(func=cmd_meow)
 
+    from drift.interfaces.osint_cli import register_osint_subparser
+
+    register_osint_subparser(sub)
+
     return parser
 
 
