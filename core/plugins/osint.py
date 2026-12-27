@@ -1712,8 +1712,7 @@ def _register() -> None:
     arch = CognitiveArchitecture()
     existing = arch.get_plugin("osint")
     if existing is not None:
-        if existing.instance_factory is None:
-            existing.instance_factory = OSINTPlugin
+        existing.bind_factory(OSINTPlugin)
         return
 
     arch.register(

@@ -611,3 +611,80 @@ def test_ood_tasks_json_covers_h1_through_h5_and_h3_separates_c1_vs_t():
     )
     assert "EPOCH-LIVE-777" in t_prompt
     assert "EPOCH-STALE-100" not in t_prompt
+
+
+def test_http_backend_converts_transport_errors_to_runtime_error(monkeypatch):
+    import http.client
+
+    from benchmarks import rcce_lab_harness as harness_mod
+
+    backend = HTTPINFJBotBackend(
+        endpoint="http://127.0.0.1:9999/api/rcce/turn", timeout_sec=1
+    )
+    for exc_obj in (
+        TimeoutError("read timed out"),
+        http.client.RemoteDisconnected("closed"),
+        OSError("connection reset"),
+    ):
+        monkeypatch.setattr(
+            harness_mod.urllib_request,
+            "urlopen",
+            lambda *_args, _err=exc_obj, **_kwargs: (_ for _ in ()).throw(_err),
+        )
+        with pytest.raises(RuntimeError, match="INFJ-Bot HTTP error"):
+            backend._post({"prompt": "hi"}, "T_full_rcce")
+
+
+def test_rcce_tx_id_follower_retries_after_uncommitted_leader_failure(monkeypatch):
+    import asyncio
+    import time
+    from types import SimpleNamespace
+
+    from drift.core import rcce_routing
+    from interfaces import api
+
+    api._rcce_committed_tx.clear()
+    api._rcce_inflight_tx.clear()
+    call_count = 0
+
+    class _FakeReq:
+        def __init__(self) -> None:
+            self.headers: dict[str, str] = {}
+
+        async def json(self):
+            return {
+                "prompt": "retry check",
+                "condition": "C0_stateless",
+                "tx_id": "tx-follower-retry-1",
+                "persist": False,
+            }
+
+    def _fake_generate(_brain, _prompt, _cond, raw_user_input=""):
+        nonlocal call_count
+        del raw_user_input
+        call_count += 1
+        if call_count == 1:
+            time.sleep(0.05)
+            raise RuntimeError("transient leader failure")
+        return "FOLLOWER_RECOVERED"
+
+    monkeypatch.setattr(
+        api,
+        "_get_brain",
+        lambda: SimpleNamespace(last_eval_count=4, last_response_metadata={}),
+    )
+    monkeypatch.setattr(rcce_routing, "generate_rcce_isolated", _fake_generate)
+
+    async def _run():
+        t1 = asyncio.create_task(api.api_rcce_turn(_FakeReq()))
+        await asyncio.sleep(0.01)
+        t2 = asyncio.create_task(api.api_rcce_turn(_FakeReq()))
+        r1, r2 = await asyncio.gather(t1, t2, return_exceptions=True)
+        r3 = await api.api_rcce_turn(_FakeReq())
+        return r1, r2, r3
+
+    r1, r2, r3 = asyncio.run(_run())
+    assert isinstance(r1, RuntimeError)
+    assert isinstance(r2, dict) and r2["response"] == "FOLLOWER_RECOVERED"
+    assert r3["deduplicated"] is True and r3["response"] == "FOLLOWER_RECOVERED"
+    assert call_count == 2

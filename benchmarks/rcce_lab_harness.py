@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import logging
 import os
@@ -438,7 +439,13 @@ class HTTPINFJBotBackend:
         try:
             with urllib_request.urlopen(req, timeout=self.timeout_sec) as resp:
                 return json.loads(resp.read().decode("utf-8"))
-        except urllib_error.URLError as exc:
+        except (
+            urllib_error.URLError,
+            TimeoutError,
+            OSError,
+            http.client.HTTPException,
+            json.JSONDecodeError,
+        ) as exc:
             raise RuntimeError(
                 f"INFJ-Bot HTTP error at {self.endpoint}: {exc}"
             ) from exc

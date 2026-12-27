@@ -41,7 +41,8 @@ from drift.core.config import DATA_DIR
 class {class_name}State:
     """Runtime state for {class_name}."""
     active: bool = True
-    last_run: Optional[str] = None
+    last_run: str = "never"
+    cycle_count: int = 0
 
 
 class {class_name}:
@@ -49,7 +50,7 @@ class {class_name}:
     {docstring}
     """
 
-    def __init__(self, db_path: Optional[str] = None):
+    def __init__(self, db_path: str = ""):
         self.db_path = db_path or DATA_DIR / "{name}.db"
         self.state = {class_name}State()
         self._init_db()
@@ -64,13 +65,14 @@ class {class_name}:
         Called by the consciousness loop when this module is active.
         `context` is a CycleContext from cognitive_architecture.
         """
+        self.state.cycle_count += 1
         self.state.last_run = datetime.now().isoformat()
-        # TODO: implement per-cycle logic
 
     def format_prompt_snippet(self) -> str:
         """Return a string to inject into the chat prompt."""
-        # TODO: implement prompt contribution
-        return ""
+        if not self.state.active or self.state.cycle_count == 0:
+            return ""
+        return f"[{class_name}] cycles={{self.state.cycle_count}} last_run={{self.state.last_run}}"
 
     # --- User-defined methods go below ---
 {custom_methods}
@@ -87,6 +89,7 @@ def _register():
             instance_factory={class_name},
             cycle_handler="cycle",
             cycle_frequency=1,
+            cycle_condition="always",
             cycle_priority=50,
             prompt_formatter="format_prompt_snippet",
             prompt_priority=50,

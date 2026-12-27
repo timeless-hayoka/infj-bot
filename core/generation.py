@@ -400,7 +400,7 @@ class RateGovernor:
         max_retries: int = 3,
         backoff_base: float = 1.5,
         backoff_cap: float = 30.0,
-        max_concurrency: int = 4,  # global cap on simultaneous outbound calls
+        max_concurrency: int = 20,  # global cap on simultaneous outbound calls
         gate_timeout: float = 5.0,
         metrics: Metrics | None = None,
     ):

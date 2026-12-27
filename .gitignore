@@ -60,6 +60,7 @@ scripts/install_drift_hook.sh
 # Backup debris
 *_backup.py
 *_infj_backup.py
+*.bak*
 
 # IDE
 .idea/

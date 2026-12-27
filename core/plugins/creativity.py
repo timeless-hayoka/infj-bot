@@ -316,7 +316,15 @@ class CreativeEngine:
         ]
         return "\n".join(lines)
 
+    def format_prompt_snippet(self) -> str:
+        """Return the latest creative impulse status for prompt context."""
+        cycles = getattr(self, "creative_cycles", 0)
+        return (
+            f"[Creativity] Active creative impulses cycled: {cycles}" if cycles else ""
+        )
+
     def cycle(self, context):
+        self.creative_cycles = getattr(self, "creative_cycles", 0) + 1
         try:
             from drift.core.global_workspace import get_workspace
 
@@ -346,8 +354,9 @@ def _register():
                 instance_factory=CreativeEngine,
                 cycle_handler="cycle",
                 cycle_frequency=1,
+                cycle_condition="always",
                 cycle_priority=50,
-                prompt_formatter=None,
+                prompt_formatter="format_prompt_snippet",
                 prompt_priority=50,
                 prompt_section="cognitive",
             )

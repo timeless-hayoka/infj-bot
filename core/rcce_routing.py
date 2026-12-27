@@ -189,3 +189,48 @@ def assemble_rcce_prompt(
         f"Task:\n{prompt_text}\n\n"
         f"{output_contract}"
     )
+
+
+RCCE_ISOLATED_SYSTEM_PROMPT = (
+    "You are a strict evaluator for a controlled experiment. "
+    "Answer directly and accurately using ONLY the evidence supplied in the user message. "
+    "Follow exact output format instructions with no conversational filler or Markdown code fences. "
+    "If the requested value is not present in the supplied evidence, return UNKNOWN."
+)
+
+
+def generate_rcce_isolated(
+    brain: Any,
+    assembled_prompt: str,
+    condition: str,
+    *,
+    raw_user_input: str = "",
+) -> str:
+    """Generate an RCCE evaluation response without leaking history, memory, or homeostasis.
+
+    Bypasses `DriftBrain.agent_turn()` / `think()` so:
+      - `C0_stateless` never sees prior conversation history, implicit memory, or homeostasis.
+      - `C1_ablated` never sees homeostatic/being/shadow system context or prior history.
+      - `T_full_rcce` never sees retired evidence from `brain.history` or `chain_navigator`
+        (its approved `Homeostasis:` line is already embedded in `assembled_prompt`).
+    """
+    canon, _ = validate_condition(condition)
+    if callable(getattr(brain, "rcce_generate", None)):
+        out = brain.rcce_generate(
+            assembled_prompt,
+            condition=canon,
+            system_prompt=RCCE_ISOLATED_SYSTEM_PROMPT,
+        )
+    elif callable(getattr(brain, "_generate", None)):
+        model_name = getattr(brain, "primary_model_name", "default")
+        out = brain._generate(model_name, RCCE_ISOLATED_SYSTEM_PROMPT, assembled_prompt)
+    elif callable(getattr(brain, "agent_turn", None)):
+        # Minimal test doubles (e.g. FakeBrain) that only expose agent_turn.
+        out = brain.agent_turn(
+            assembled_prompt,
+            tools_enabled=False,
+            raw_user_input=raw_user_input,
+        )
+    else:
+        raise TypeError("Brain instance exposes no supported generation method")
+    return out if isinstance(out, str) else str(out or "")
