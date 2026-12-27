@@ -586,6 +586,10 @@ class MemoryManager:
             older = [uid for rev, uid in items if rev < max_rev]
             if older:
                 historical_by_source[sid] = older
+            elif items:
+                # Single-revision lineage (never superseded): the original/only
+                # revision is itself the historical record.
+                historical_by_source[sid] = [uid for _rev, uid in items]
 
         resolved: list[str] = []
         seen_uids: set[str] = set()
