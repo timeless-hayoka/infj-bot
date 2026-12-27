@@ -2,6 +2,12 @@
 
 *Human Vision. Machine Intelligence. A Future We Build Together.*
 
+<p align="center">
+  <img src="docs/assets/phi-drift-mark.jpeg" alt="PHI//DRIFT carbon-fiber and orange company emblem" width="220" />
+</p>
+
+*INFJ-Bot is a PHI//DRIFT program.*
+
 ## Download INFJ-Bot Standalone
 
 [Download the v0.1.1 ZIP](standalone/INFJ-Bot_Standalone_v0.1.1.zip?raw=true) · [Quickstart and source](standalone/README.md)
@@ -82,10 +88,6 @@ Recommended case-study shape:
 That structure works well for benchmark writeups, disclosure posts, conference demos, and researcher outreach because it shows the full path from detection to proof.
 
 # PHI // DRIFT — The Engine for Deep Engagement
-
-<p align="center">
-  <img src="docs/assets/drift-banner.jpg" alt="DRIFT wordmark" width="520" />
-</p>
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
