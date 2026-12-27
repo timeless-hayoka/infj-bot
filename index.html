@@ -3,12 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#050505">
+    <link rel="icon" type="image/jpeg" href="static/phi-drift-mark.jpeg">
     <title>PHI // DRIFT — Interactive Observatory Demo</title>
     <meta name="description" content="Explore DRIFT, a 5-layer homeostatic cognitive architecture for persistent, state-aware AI companions. Try scripted chat and simulated telemetry, or start a separate live session with the Anam avatar.">
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Orbitron:wght@400;600;700;900&family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
     
     <style>
         :root {
@@ -163,13 +165,64 @@
             white-space: nowrap;
             border: 0;
         }
+        /* PHI//DRIFT company identity. Telemetry status colors remain semantic. */
+        :root {
+            --color-bg-base: #050505;
+            --color-bg-surface: #191b1e;
+            --color-border-tertiary: #33363a;
+            --accent-orange: #ff6418;
+        }
+        body {
+            color: #f4f5f6;
+            font-family: 'Inter', Arial, sans-serif;
+            background-image: linear-gradient(180deg, #050505 0%, #0f1011 100%);
+        }
+        header { margin-top: 32px; }
+        .company-mark {
+            display: block;
+            width: 112px;
+            height: 112px;
+            object-fit: contain;
+            margin: 0 auto 16px;
+            border-radius: 12px;
+        }
+        h1 {
+            font-family: 'Space Grotesk', 'Inter', sans-serif;
+            font-size: clamp(1.8rem, 5vw, 2.8rem);
+            font-weight: 700;
+            letter-spacing: .035em;
+            background: none;
+            -webkit-text-fill-color: #f4f5f6;
+            text-shadow: none;
+        }
+        .subtitle { color: #a8adb4; margin: 0 0 12px; }
+        #backend-status { color: #a8adb4; font-size: .85rem; margin: 0 0 8px; }
+        header > p:last-child { font-size: .9rem; color: #f4f5f6; }
+        .shell { background: #191b1e; }
+        .chat-panel, .chat-input-area, .obs-panel { background: #101113; }
+        .chat-header, .chat-input-area, .obs-header, .obs-node, .obs-dii, .chat-input { border-color: #33363a; }
+        .chat-input { background: #191b1e; }
+        .chat-send, .chat-header-dot { background: var(--accent-orange); }
+        .chat-send:hover { background: #ff813f; }
+        .chat-input:focus { border-color: var(--accent-orange); }
+        .msg-jude .msg-body { border-left-color: var(--accent-orange); }
+        .msg-jude .msg-label, .obs-dii-val, .obs-node-id { color: var(--accent-orange); }
+        .chat-header-dot { box-shadow: 0 0 8px var(--accent-orange); }
+        .obs-section, .msg-label, .obs-dii-label, footer { color: #a8adb4; }
+        button:focus-visible, a:focus-visible { outline: 2px solid var(--accent-orange); outline-offset: 3px; }
+        @media (max-width: 700px) {
+            .shell { grid-template-columns: minmax(0, 1fr); }
+            .obs-panel { border-left: 0; border-top: 1px solid #33363a; }
+            .chat-input { min-width: 0; }
+        }
     </style>
     <script data-name="BMC-Widget" data-cfasync="false" src="https://cdnjs.buymeacoffee.com/1.0.0/widget.prod.min.js" data-id="timelesshayoka" data-description="Tip the Protocol!" data-message="Most AI passes tests. Few survive the Forge. Leave a tip if you support the protocol!" data-color="#00f0ff" data-position="Right" data-x_margin="18" data-y_margin="18"></script>
 </head>
 <body>
 
 <header>
-    <h1>PHI // DRIFT</h1>
+    <img class="company-mark" src="static/phi-drift-mark.jpeg" alt="PHI//DRIFT signature emblem" width="112" height="112">
+    <h1>PHI//DRIFT</h1>
     <p class="subtitle">Homeostatic Cognitive Architecture for Persistent AI Companionship</p>
     <p id="backend-status" role="status">Backend status: checking…</p>
     <p>Try scripted chat and simulated telemetry, or start a separate live session with the Anam avatar.</p>
