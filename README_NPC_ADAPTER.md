@@ -23,6 +23,18 @@ python3 drift_npc_adapter.py serve --db-path ./slot1.db --port 8765 --no-llm
 python3 drift_npc_adapter.py serve --db-path ./slot1.db --port 8765 --ollama-model qwen2.5:1.5b
 ```
 
+## 60-Second Demo & Engine Client
+
+- **Terminal side-by-side demo** (offline, zero dependencies): compares a naive append prompt against PHI // DRIFT across quest start, betrayal revision, save/reload, and 6-hour homeostatic decay.
+
+```bash
+python3 examples/npc_demo_side_by_side.py
+# Optional: also generate a live reply with local Ollama
+python3 examples/npc_demo_side_by_side.py --ollama --model qwen2.5:1.5b
+```
+
+- **Godot 4 GDScript client**: drop `examples/godot/DriftNPCClient.gd` onto any Node or Autoload to call `/remember`, `/tick`, `/context`, `/respond`, and `/state/<npc_id>` over `HTTPRequest`.
+
 ## HTTP Endpoints
 
 | Method | Route | Purpose |

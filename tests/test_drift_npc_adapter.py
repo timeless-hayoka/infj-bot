@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 import threading
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, Tuple
-
-import pytest
 
 from drift_npc_adapter import NPCMemoryStore, make_handler, run_self_check
 
@@ -150,3 +150,19 @@ def test_http_bridge_end_to_end(tmp_path: Path) -> None:
         server.server_close()
         store.close()
         thread.join(timeout=2.0)
+
+
+def test_side_by_side_demo_runs_cleanly() -> None:
+    repo_root = Path(__file__).resolve().parent.parent
+    demo_script = repo_root / "examples" / "npc_demo_side_by_side.py"
+    result = subprocess.run(
+        [sys.executable, str(demo_script)],
+        cwd=str(repo_root),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "0 stale facts leaked into prompt" in result.stdout
+    assert "rev 1 [SUPERSEDED]" in result.stdout
+    assert "rev 2 [ACTIVE]" in result.stdout
