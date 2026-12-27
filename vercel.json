@@ -2,6 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "",
-  "buildCommand": "mkdir -p vercel-public && cp index.html vercel-public/index.html",
+  "buildCommand": "mkdir -p vercel-public/static && cp index.html vercel-public/index.html && cp static/phi-drift-mark.jpeg vercel-public/static/phi-drift-mark.jpeg",
   "outputDirectory": "vercel-public"
 }
