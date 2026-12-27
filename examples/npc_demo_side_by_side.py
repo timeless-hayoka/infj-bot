@@ -18,14 +18,12 @@ import os
 import sys
 import tempfile
 from pathlib import Path
-from typing import List
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from drift_npc_adapter import NPCMemoryStore, call_ollama  # noqa: E402
-
+from drift_npc_adapter import NPCMemoryStore, call_ollama
 
 BAR = "=" * 74
 SUB = "-" * 74
@@ -44,7 +42,7 @@ def _show_block(label: str, text: str) -> None:
 def run_demo(use_ollama: bool, ollama_url: str, model: str) -> int:
     _banner("PHI // DRIFT — 60-Second NPC Memory Demo (Stateless vs. Revision-Aware)")
 
-    naive_log: List[str] = []
+    naive_log: list[str] = []
     player_question = "Hey Mara, are we still good for the East Bridge?"
 
     with tempfile.TemporaryDirectory(prefix="drift_npc_demo_") as tmpdir:

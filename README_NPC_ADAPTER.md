@@ -33,7 +33,8 @@ python3 examples/npc_demo_side_by_side.py
 python3 examples/npc_demo_side_by_side.py --ollama --model qwen2.5:1.5b
 ```
 
-- **Godot 4 GDScript client**: drop `examples/godot/DriftNPCClient.gd` onto any Node or Autoload to call `/remember`, `/tick`, `/context`, `/respond`, and `/state/<npc_id>` over `HTTPRequest`.
+- **Godot 4 GDScript client**: drop `examples/godot/DriftNPCClient.gd` onto any Node or Autoload to call `/remember`, `/tick`, `/context`, `/respond`, `/state/<npc_id>`, and `/history/<npc_id>/<fact_key>` with built-in FIFO request queuing.
+- **Unity C# client**: attach `examples/unity/DriftNPCClient.cs` (`MonoBehaviour`) to any GameObject for coroutine-based `UnityWebRequest` integration.
 
 ## HTTP Endpoints
 

@@ -41,8 +41,7 @@ import urllib.parse
 import urllib.request
 from dataclasses import asdict, dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Dict, List, Optional, Tuple
-
+from typing import Any
 
 DEFAULT_DB_PATH = os.environ.get("DRIFT_NPC_DB", "./drift_npc.db")
 DEFAULT_HOST = os.environ.get("DRIFT_NPC_HOST", "127.0.0.1")
@@ -76,7 +75,7 @@ class NPCState:
     game_hours: float
     updated_at: float
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
@@ -88,18 +87,18 @@ class MemoryRecord:
     fact_value: str
     revision: int
     is_active: int
-    supersedes_id: Optional[int]
+    supersedes_id: int | None
     confidence: float
     source_event: str
     content_hash: str
     game_hour: float
     created_at: float
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
-def _require_non_empty_str(data: Dict[str, Any], field: str) -> str:
+def _require_non_empty_str(data: dict[str, Any], field: str) -> str:
     raw = data.get(field)
     if not isinstance(raw, str) or not raw.strip():
         raise ValueError(
@@ -110,7 +109,7 @@ def _require_non_empty_str(data: Dict[str, Any], field: str) -> str:
 
 
 def _optional_float(
-    data: Dict[str, Any], field: str, default: float, low: float, high: float
+    data: dict[str, Any], field: str, default: float, low: float, high: float
 ) -> float:
     if field not in data or data[field] is None:
         return default
@@ -359,7 +358,7 @@ class NPCMemoryStore:
                 updated_at=now,
             )
 
-    def get_active_memories(self, npc_id: str) -> List[MemoryRecord]:
+    def get_active_memories(self, npc_id: str) -> list[MemoryRecord]:
         with self._lock:
             self.ensure_npc(npc_id)
             rows = self.conn.execute(
@@ -372,7 +371,7 @@ class NPCMemoryStore:
             ).fetchall()
             return [self._row_to_memory(r) for r in rows]
 
-    def get_history(self, npc_id: str, fact_key: str) -> List[MemoryRecord]:
+    def get_history(self, npc_id: str, fact_key: str) -> list[MemoryRecord]:
         with self._lock:
             rows = self.conn.execute(
                 """
@@ -384,7 +383,7 @@ class NPCMemoryStore:
             ).fetchall()
             return [self._row_to_memory(r) for r in rows]
 
-    def build_context(self, npc_id: str, player_message: str) -> Dict[str, Any]:
+    def build_context(self, npc_id: str, player_message: str) -> dict[str, Any]:
         with self._lock:
             state = self.ensure_npc(npc_id)
             active = self.get_active_memories(npc_id)
@@ -394,7 +393,7 @@ class NPCMemoryStore:
             for m in active
         ) or "- (no recorded facts yet)"
 
-        tone_hints: List[str] = []
+        tone_hints: list[str] = []
         if state.trust >= 0.70:
             tone_hints.append("warm and cooperative")
         elif state.trust <= 0.30:
@@ -448,7 +447,7 @@ def call_ollama(
     system_prompt: str,
     player_message: str,
     timeout: float = 30.0,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     endpoint = f"{ollama_url.rstrip('/')}/api/generate"
     payload = {
         "model": model,
@@ -495,7 +494,7 @@ def make_handler(
         def log_message(self, format: str, *args: Any) -> None:
             sys.stderr.write(f"[drift-npc] {self.address_string()} - {format % args}\n")
 
-        def _send_json(self, status: int, payload: Dict[str, Any]) -> None:
+        def _send_json(self, status: int, payload: dict[str, Any]) -> None:
             raw = json.dumps(payload, indent=2).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
@@ -503,14 +502,14 @@ def make_handler(
             self.end_headers()
             self.wfile.write(raw)
 
-        def _read_json(self) -> Dict[str, Any]:
+        def _read_json(self) -> dict[str, Any]:
             length = int(self.headers.get("Content-Length", "0"))
             if length <= 0:
                 raise ValueError("Empty request body. Send a JSON object with Content-Type: application/json.")
             raw = self.rfile.read(length).decode("utf-8")
             data = json.loads(raw)
             if not isinstance(data, dict):
-                raise ValueError("JSON body must be an object.")
+                raise TypeError("JSON body must be an object.")
             return data
 
         def do_GET(self) -> None:
@@ -615,11 +614,11 @@ def make_handler(
                     "error": f"Unknown POST route: {path}",
                     "routes": ["POST /remember", "POST /tick", "POST /context", "POST /respond"],
                 })
-            except ValueError as exc:
+            except (ValueError, TypeError) as exc:
                 self._send_json(400, {"ok": False, "error": str(exc)})
             except json.JSONDecodeError as exc:
                 self._send_json(400, {"ok": False, "error": f"Malformed JSON: {exc}"})
-            except Exception as exc:
+            except (sqlite3.Error, OSError, RuntimeError) as exc:
                 self._send_json(500, {"ok": False, "error": f"Internal error: {exc}"})
 
     return DriftNPCHandler
@@ -627,7 +626,7 @@ def make_handler(
 
 def run_self_check() -> int:
     """Verify WAL persistence, revision superseding, restart durability, isolation, and decay."""
-    checks: List[Tuple[str, bool, str]] = []
+    checks: list[tuple[str, bool, str]] = []
 
     with tempfile.TemporaryDirectory(prefix="drift_npc_check_") as tmpdir:
         db_file = os.path.join(tmpdir, "self_check.db")

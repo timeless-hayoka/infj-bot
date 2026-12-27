@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import concurrent.futures
 import json
 import subprocess
 import sys
@@ -10,7 +11,7 @@ import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict, Tuple
+from typing import Any
 
 from drift_npc_adapter import NPCMemoryStore, make_handler, run_self_check
 
@@ -19,8 +20,8 @@ def _http_json(
     base_url: str,
     path: str,
     method: str = "GET",
-    payload: Dict[str, Any] | None = None,
-) -> Tuple[int, Dict[str, Any]]:
+    payload: dict[str, Any] | None = None,
+) -> tuple[int, dict[str, Any]]:
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     headers = {"Content-Type": "application/json"} if data is not None else {}
     req = urllib.request.Request(f"{base_url}{path}", data=data, headers=headers, method=method)
@@ -166,3 +167,74 @@ def test_side_by_side_demo_runs_cleanly() -> None:
     assert "0 stale facts leaked into prompt" in result.stdout
     assert "rev 1 [SUPERSEDED]" in result.stdout
     assert "rev 2 [ACTIVE]" in result.stdout
+
+
+def test_save_slot_isolation(tmp_path: Path) -> None:
+    slot1 = NPCMemoryStore(str(tmp_path / "slot1.db"))
+    slot2 = NPCMemoryStore(str(tmp_path / "slot2.db"))
+    try:
+        slot1.remember("mara", "bridge_promise", "Betrayed at East Bridge", trust_delta=-0.4)
+        slot2.remember("mara", "bridge_promise", "Defended East Bridge", trust_delta=0.4)
+
+        s1_facts = slot1.get_active_memories("mara")
+        s2_facts = slot2.get_active_memories("mara")
+        assert len(s1_facts) == 1 and s1_facts[0].fact_value == "Betrayed at East Bridge"
+        assert len(s2_facts) == 1 and s2_facts[0].fact_value == "Defended East Bridge"
+        assert slot1.ensure_npc("mara").trust < slot2.ensure_npc("mara").trust
+    finally:
+        slot1.close()
+        slot2.close()
+
+
+def test_concurrent_http_requests_and_error_routes(tmp_path: Path) -> None:
+    db_path = str(tmp_path / "concurrent.db")
+    store = NPCMemoryStore(db_path)
+    handler = make_handler(
+        store=store,
+        ollama_url="http://127.0.0.1:11434",
+        ollama_model="qwen2.5:1.5b",
+        use_llm=False,
+    )
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    base_url = f"http://127.0.0.1:{server.server_address[1]}"
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+
+    def worker(idx: int) -> None:
+        status, body = _http_json(
+            base_url,
+            "/remember",
+            method="POST",
+            payload={
+                "npc_id": f"npc_{idx}",
+                "fact_key": "status",
+                "fact_value": f"event_{idx}",
+                "trust_delta": 0.1,
+            },
+        )
+        assert status == 200 and body["ok"] is True
+        status, _ = _http_json(
+            base_url,
+            "/tick",
+            method="POST",
+            payload={"npc_id": f"npc_{idx}", "hours": 1.0},
+        )
+        assert status == 200
+
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            futures = [pool.submit(worker, i) for i in range(8)]
+            for fut in futures:
+                fut.result(timeout=5.0)
+
+        # Unknown GET/POST routes return structured 404 JSON
+        status, body = _http_json(base_url, "/does-not-exist")
+        assert status == 404 and body["ok"] is False
+
+        status, body = _http_json(base_url, "/does-not-exist", method="POST", payload={})
+        assert status == 404 and body["ok"] is False
+    finally:
+        server.shutdown()
+        server.server_close()
+        store.close()
+        server_thread.join(timeout=2.0)
